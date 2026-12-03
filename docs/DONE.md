@@ -2,6 +2,7 @@
 
 One line per finished item, newest first. Details are in docs/DESIGN.md and the code.
 
+- 2026-12-03 · Hold'em on screen (default rules, Classic in the lobby): pick the card to give, hand names, combo badge, per-player showdown count (`test:ui -- holdem`)
 - 2026-12-03 · Hold'em scoring in the engine and bots (behind a switch): own 2 + board vs his 2 + board, crew combo, give-card swaps; tuned to 27% (3 bots) / 35% (4 bots) runs
 - 2026-12-03 · Headless tests on the GPU: full UI suite 5.4 min
 - 2026-12-02 · B7 minigames on a felt tray in the 3D scene (`test:ui -- minigame`)

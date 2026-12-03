@@ -57,8 +57,8 @@ export class Game {
   ev: Ev[] = []; evN = 0; won: boolean | null = null; final: { house: Score; crew: Score } | null = null;
   log = { swaps: 0, decoys: 0, fumbles: 0, junk: 0, curses: 0, caught: 0, cheats: 0, catches: 0, cries: 0, deterred: 0, mgs: 0, steps: 0, hits: 0, wins: 0, rounds: 0, palms: 0, picks: 0, board: 0 };
   private r: () => number; private rot = 0; private nextMs = 1000; private wait = 0; private mgN = 0; private palmId = -1;
-  constructor(seed: number, n: number) {
-    this.r = rng(seed);
+  constructor(seed: number, n: number, rules: Rules = RULES) {
+    this.rules = rules; this.r = rng(seed);
     for (let i = 0; i < n; i++) this.seats.push({ hand: [], play: 0, give: -1, watch: false, suits: [], lifts: 0, extra: 0, suspicion: 0, cuffed: 0, ready: false, vote: -1, powers: [], offers: [], rerolls: 0, spent: new Set(), played: 0, cry: 0, reach: null, mg: null, vice: null, buzz: 0, used: false, stare: 0, tricks: [], pull: null, opened: false, cough: 0, quick: false, shield: false, ghost: false, peek: null, pings: [] });
     this.rot = this.int(0, 11);
     for (const s of this.seats) { const a = this.int(0, 3); s.tricks.push(TRICKS[a].id, TRICKS[(a + this.int(1, 3)) % 4].id); }

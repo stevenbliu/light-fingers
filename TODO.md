@@ -8,18 +8,17 @@ Rules, measurements and decisions live in docs/DESIGN.md, not here.
 
 | # | Task | Done when |
 |---|---|---|
-| 1 | **Hold'em client**: per-player showdown count, combo stamp, choose the card to give, teammates' hands shown | test:ui covers it |
-| 2 | **Pass a card to a teammate** (Hold'em) | bots use it; balance measured |
-| 3 | **Hold'em boss tuning**: Whisper, Juggler, Collector are no harder than a plain level under Hold'em | `LF_RULES=holdem node test/bossclear.mjs 40`: every boss below plain |
-| 4 | **Tutorial** (engine done; server, client, test:ui left; redo for Hold'em): a guided practice round that teaches by doing: track, mark, distract, swap, catch, watch, showdown | a new player finishes it alone; test:ui plays it through |
-| 5 | **Flaky: itch called** in `test:ui all` (passed 2/2 in `cheat` alone) | 5 full runs with no miss |
-| 6 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
-| 7 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
-| 8 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
-| 9 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
-| 10 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
+| 1 | **Pass a card to a teammate** (Hold'em) | bots use it; balance measured |
+| 2 | **Hold'em boss tuning**: Whisper, Juggler, Collector are no harder than a plain level under Hold'em | `LF_RULES=holdem node test/bossclear.mjs 40`: every boss below plain |
+| 3 | **Tutorial** (engine done; server, client, test:ui left; redo for Hold'em): a guided practice round that teaches by doing: track, mark, distract, swap, catch, watch, showdown | a new player finishes it alone; test:ui plays it through |
+| 4 | **Flaky: itch called** in `test:ui all` (passed 2/2 in `cheat` alone) | 5 full runs with no miss |
+| 5 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
+| 6 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
+| 7 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
+| 8 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
+| 9 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
 
-Rapier (9) needs a new npm package: ask first.
+Rapier (8) needs a new npm package: ask first.
 
 Blocked: the :8090 server (started by another session) runs the old engine; restart it, or use :8092 (`light-fingers-test`). Needs you or that session.
 

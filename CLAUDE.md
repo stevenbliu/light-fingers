@@ -13,7 +13,7 @@ Co-op browser poker heist: the crew tracks the Croupier's cards through a shuffl
 
 ## Commands
 - Build: `npm run build`; typecheck: `npx tsc --noEmit`.
-- Tests: `npm test` (sim + net); `npm run test:ui -- [cheat|prefs|runs N] [--shots]` (headless Chrome, server in-process at 1-8x).
+- Tests: `npm test` (sim, holdem, tutorial, net); `npm run test:ui -- [holdem|cheat|showdown|prefs|runs N] [--shots]` (headless Chrome, server in-process at 1-8x).
 - Balance (bots): `node test/balance.mjs n 60 3,4`, `node test/balance.mjs pow 40 <ids>`, `node test/bossclear.mjs 40`.
 - Manual look only: launch entry `light-fingers-test` on :8092. :8090 belongs to another session: don't stop it.
 
@@ -22,6 +22,7 @@ Co-op browser poker heist: the crew tracks the Croupier's cards through a shuffl
 - Headless tests use the real GPU (ANGLE D3D11, about 3.5x faster); `LF_GL=cpu` forces software GL for the weak-GPU frame budget.
 - Headless tabs need `Page.bringToFront` + focus emulation or they draw no frames.
 - The `?test` hook `window.__lf` holds the Three.js scene: never return it through `Runtime.evaluate` (return plain values).
+- Two rule sets: Hold'em (default; each player's 2 + board vs his 2 + board, crew combo) and Classic (one crew hand). The UI tests deal Classic unless they say otherwise; `LF_RULES=holdem` switches the bot scripts.
 - Rounds are won on poker strength; points only count toward the level target. Measure bosses by level clears (test/bossclear.mjs), not round wins.
 - In inline patch scripts avoid `\'` escapes; reword instead.
 

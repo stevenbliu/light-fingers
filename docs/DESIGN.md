@@ -110,7 +110,9 @@ Why: "play one card, keep a spare" is not poker and confused players; in Hold'em
 - **Later**: pass a card to a teammate (costs a swap, no heat).
 - **Measured (bots, 2026-12-03)**: as first built, 3 bots won 75% of runs (old rules 25%): any of three hands can get past him, and winners' points add up. Rounds stay won about 70-77% per level (old 44-56%); the level targets carry the difficulty instead. Rig share (0.2-1x) barely moved round wins, so it stays 1.
   Targets x2.2 (x2.64 with 4 players): 3 bots 27%, 4 bots 35% of runs. Boss levels cleared 61-78% vs 75% plain: Whisper and Juggler only match a plain level and Collector is easier, so they need Hold'em tuning.
-  Switch: `setRules('holdem')` in the engine, `LF_RULES=holdem` for sim, balance and bossclear, `LF_TUNE=t,rig` to sweep. The default stays the old rules until the client shows Hold'em.
+  Switch: per table, the host's Rules button in the lobby (Hold'em by default, Classic = old rules; saved per browser as `lf-rules`, sent with `start`). Engine: `new Game(seed, n, rules)`; tests: `LF_RULES=holdem` for sim, balance and bossclear, `LF_TUNE=t,rig` to sweep.
+- **On screen**: both your cards stand up; the gold dashed one is what he gets if you swap (lower by default, tap the other to change; sent with the reach). Every seat panel shows its live hand name. A star badge under him shows the crew combo and its multiplier, and pops when it improves.
+  Showdown count: his hand first (it sets the bar), then each player's cards, bonus and mult, landing as +points or crossed out "beaten"; then the combo stamps x mult in the middle; then the verdict. The totals row shows one glyph per hand (greyed if beaten) and the combo.
 
 ## Settings and performance
 A settings button (top right) holds Picture (Auto, High, Medium, Low), Motion (System, Calm, Full) and Suits (2 or 4 colours), saved per browser.

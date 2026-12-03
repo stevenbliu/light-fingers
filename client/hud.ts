@@ -59,11 +59,17 @@ export function createHud(ctx: Ctx) {
     box.replaceChildren(); if (!s || !stage) { box.append(el('span', 'q', '?')); return; }
     box.append(el('span', 'num', String(Math.min(base, s.base)))); if (s.bonus && stage >= 2) { const b = tipped(el('span', 'plus' + (stage === 2 ? ' pop' : '')), 'c:poker', s.hand); b.append(handGlyph(s.hand), el('span', '', '+' + s.bonus)); box.append(b); } if (s.mult !== 1 && stage >= 3) box.append(tipped(el('span', 'times pop' + (s.mult < 1 ? ' bad' : ''), 'x' + s.mult), s.mult < 1 ? 'c:curse' : 'c:gilt'));
   }
+  /** Hold'em crew side: one glyph per player's hand (bright if it beat him), then the crew combo. Shown once the count is done. */
+  function holdemParts(box: HTMLElement, n: View, stage: number) {
+    box.replaceChildren(); if (!stage) { box.append(el('span', 'q', '...')); return; }
+    n.hands!.forEach(h => { const win = !!n.house && h.str > n.house.str, b = tipped(el('span', 'plus' + (win ? '' : ' lost')), 'c:poker', h.hand); b.append(handGlyph(h.hand)); box.append(b); });
+    if (n.combo && n.combo.mult > 1) box.append(tipped(el('span', 'times pop', 'x' + n.combo.mult), 'c:combo', n.combo.hand));
+  }
   function totals(n: View) {
     const on = n.phase === 'reveal' || n.phase === 'showdown'; $('#totals').hidden = !on; if (!on) return;
     const tl = n.phase === 'showdown' ? ctx.count?.() ?? null : null, shown = (s: Score | null, v: number, st: number) => !s ? null : !tl ? s.total : st ? v : null;
     const h = shown(n.house, tl?.house ?? 0, tl?.hs ?? 0), c = shown(n.crew, tl?.crew ?? 0, tl?.cs ?? 0) ?? 0; $('#htot').textContent = h === null ? '?' : String(h); $('#ctot').textContent = String(c);
-    const key = JSON.stringify([n.phase, n.house, n.crew, tl && [tl.cs, tl.hs, tl.cs === 1 && tl.crew, tl.hs === 1 && tl.house]]); const t = $('#totals'); if (t.dataset.k !== key) { t.dataset.k = key; parts($('#hsum'), n.house, tl ? tl.hs : 3, tl ? tl.house : undefined); parts($('#csum'), n.crew, tl ? tl.cs : 3, tl ? tl.crew : undefined); }
+    const key = JSON.stringify([n.phase, n.house, n.crew, tl && [tl.cs, tl.hs, tl.done, tl.cs === 1 && tl.crew, tl.hs === 1 && tl.house]]); const t = $('#totals'); if (t.dataset.k !== key) { t.dataset.k = key; parts($('#hsum'), n.house, tl ? tl.hs : 3, tl ? tl.house : undefined); if (n.rules === 'holdem' && n.hands) holdemParts($('#csum'), n, tl ? (tl.done ? 3 : 0) : 3); else parts($('#csum'), n.crew, tl ? tl.cs : 3, tl ? tl.crew : undefined); }
     const wait = tl ? !tl.done : n.phase === 'showdown' && performance.now() - totalsT < 700, f = h === null ? 0.36 : c / Math.max(1, c + h); $('#tugc').style.width = (n.phase === 'showdown' && wait ? 50 : f * 100) + '%'; $('#tug').className = h === null || wait ? 'unk' : n.phase === 'showdown' ? (n.won ? 'won' : '') : c > h ? 'won' : '';
     const r = $('#gap'); r.hidden = n.phase !== 'showdown' || (tl ? !tl.done : performance.now() - totalsT < 900); if (!r.hidden && r.dataset.k !== n.points + '/' + n.earned) { r.dataset.k = n.points + '/' + n.earned; const a = el('span', n.points < 0 ? 'bad' : 'good'), b = el('span', n.earned < 0 ? 'bad' : 'good'); a.append(pic('target'), document.createTextNode((n.points > 0 ? '+' : '') + n.points)); b.append(pic('chips'), document.createTextNode((n.earned > 0 ? '+' : '') + n.earned)); r.replaceChildren(pic(n.won ? 'crown' : 'cross', n.won ? 'good big' : 'bad big'), a, b); }
   }

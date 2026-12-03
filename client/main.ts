@@ -28,7 +28,7 @@ addEventListener('resize', fit); fit();
 const tx = (o: object) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
 const act = (a: Action) => tx({ t: 'act', a });
 // ?test opens a read-only window for test/ui.mjs: the latest view, every event, and a way to act.
-const TEST = new URLSearchParams(location.search).has('test'), tlog: Ev[] = [], tells: NonNullable<View['tell']>[] = [], beats: { kind: string; side: number; id: number; t: number }[] = [], tst = { autoCatch: false };
+const TEST = new URLSearchParams(location.search).has('test'), tlog: Ev[] = [], tells: NonNullable<View['tell']>[] = [], beats: { kind: string; side: number; id: number; t: number; seat?: number; win?: boolean; m?: number }[] = [], tst = { autoCatch: false };
 if (TEST) Object.assign(window, { __lf: { scene, view: () => v, ev: tlog, tells, beats, opts: tst, act, seat: () => seat, flags: () => (scene as unknown as { flags: unknown[] }).flags } });
 const mg = new MiniGame($<HTMLCanvasElement>('#mg'), (i, x) => act({ t: 'mg', i, x }));
 if (scene.mgAttach(mg.cv)) mg.cv.classList.add('inscene'); // the 3D scene draws it on a tray on the felt; taps arrive through the stage canvas
@@ -55,13 +55,16 @@ const nm = () => { const n = $<HTMLInputElement>('#name').value.trim() || 'Playe
 $('#create').onclick = () => { unlock(); connect({ name: nm() }); };
 $('#joinb').onclick = () => { unlock(); const c = $<HTMLInputElement>('#code').value.trim(); if (c.length !== 4) { $('#jerr').textContent = 'Enter the four-letter table code'; return; } connect({ name: nm(), room: c }); };
 $('#code').oninput = () => { $('#jerr').textContent = ''; };
-$('#deal').onclick = () => { unlock(); tx({ t: 'start' }); };
+$('#deal').onclick = () => { unlock(); tx({ t: 'start', rules: localStorage.getItem('lf-rules') === 'crew' ? 'crew' : 'holdem' }); };
+// rules: Hold'em (each player's own hand) or Classic (one crew hand); the host's choice deals the table
+const rulesBtn = $('#rules'), showRules = () => { const h = localStorage.getItem('lf-rules') !== 'crew'; rulesBtn.textContent = h ? "Hold'em" : 'Classic'; rulesBtn.dataset.tip = h ? 'c:holdem' : 'c:classic'; };
+rulesBtn.onclick = () => { localStorage.setItem('lf-rules', localStorage.getItem('lf-rules') === 'crew' ? 'holdem' : 'crew'); showRules(); }; showRules();
 $('#copy').onclick = () => { void navigator.clipboard?.writeText(location.href).then(() => toast('Link copied'), () => toast(location.href)); };
 try { const s = JSON.parse(sessionStorage.getItem('lf') ?? 'null'); if (s && (!q || q === s.room)) { room = s.room; token = s.token; connect(s); } } catch { /* fresh start */ }
 function lobby() {
   $('#title').hidden = !!room && seat >= 0; $('#lobby').hidden = !(room && seat >= 0) || playing; $('#hud').hidden = !playing;
   $('#rcode').textContent = room; $('#plist').replaceChildren(...players.map((p, i) => el('li', 's' + i, p.name + (i === seat ? ' (you)' : '') + (i === host ? ', host' : '') + (p.on ? '' : ', away'))));
-  $('#deal').hidden = seat !== host; $('#waith').hidden = seat === host;
+  $('#deal').hidden = $('#rules').hidden = seat !== host; $('#waith').hidden = seat === host;
   if (!$('#how').firstChild) $('#how').append(strip()); for (let i = players.length; i < 3; i++) $('#plist').append(el('li', 'botseat', 'bot'));
   if (!playing) { coach(null); ui.reset(); }
 }
@@ -83,7 +86,7 @@ function onView(n: View) {
   if (old?.phase === 'showdown' && n.phase !== 'showdown') verdict(verdictK, !!old.won);
   if (old?.phase !== n.phase) { scene.armed = false; tension(n.phase === 'live' || n.phase === 'shuffle' ? 1 : 0); holdEnd(false); menu(-1); }
   const mine = n.seats[n.you].reach; if (mine) reaching = true; else if (reaching) { reaching = false; sent = false; }
-  table.update(n); hud();
+  table.update(n); scene.give = table.give(n) ?? -1; hud();
 }
 /** He got away with one: make it impossible not to notice, so next time they watch. */
 let missedN = 0, missedR = -1;
@@ -131,7 +134,7 @@ function event(e: Ev, n: View) {
 let verdictK = '', verdictDone = '';
 function verdict(k: string, won: boolean) { if (verdictDone === k || verdictK !== k) return; verdictDone = k; if (won) { sfx.win(); scene.chips(26); scene.hit('#ffc94a', 12); scene.say(pick(LINES.win)); } else { sfx.lose(); scene.hit('#ff5d6c', 6); scene.say(pick(LINES.lose)); } }
 let beatK = 0;
-scene.onBeat = (b, n) => { if (TEST) beats.push({ kind: b.kind, side: b.side, id: b.id, t: performance.now() }); if (b.kind === 'card') sfx.count(beatK++ % 12, b.side); else { beatK = 0; if (b.kind === 'bonus') { if (b.pts) sfx.bonus(); } else if (b.kind === 'mult') sfx.mult(); else { verdictK = `${n.level}.${n.rnd}`; verdict(verdictK, !!n.won); } } };
+scene.onBeat = (b, n) => { if (TEST) beats.push({ kind: b.kind, side: b.side, id: b.id, t: performance.now(), seat: b.seat, win: b.win, m: b.m }); if (b.kind === 'card') sfx.count(beatK++ % 12, b.side); else { beatK = 0; if (b.kind === 'bonus') { if (b.pts) sfx.bonus(); } else if (b.kind === 'mult') { if (b.win === false) sfx.noped(); else sfx.mult(); } else if (b.kind === 'combo') { sfx.bonus(); sfx.mult(); } else { verdictK = `${n.level}.${n.rnd}`; verdict(verdictK, !!n.won); } } };
 // ---- hud ----
 // settings: quality to the scene, calm motion everywhere, suit colours on canvas and DOM cards
 createPrefs($('#topbtns')); let fourWas: boolean | null = null;
@@ -139,11 +142,20 @@ onSettings(s => { const calm = isStill(s); setStill(calm); document.body.classLi
 const ui = createHud({ act, tx, toast, names: () => players.map(p => p.name), host: () => host, seat: () => seat, armed: () => scene.armed, setArmed: b => { scene.armed = b; }, count: () => scene.tally });
 initTips($('#stage')); initCoach($('#stage'), scene);
 let viewT = 0;
-function hud() { if (v && playing) ui.update(v); }
+let comboK = '';
+function hud() { if (v && playing) { ui.update(v); combo(v); } }
+/** Hold'em: the crew combo as a badge (its hand and multiplier); pops when it improves. */
+function combo(n: View) {
+  const b = $('#combo'), on = n.rules === 'holdem' && !!n.combo && ['reveal', 'shuffle', 'live', 'showdown'].includes(n.phase); b.hidden = !on; if (!on) { comboK = ''; return; }
+  const k = n.combo!.hand + n.combo!.mult; if (k === comboK) return; const up = comboK !== '' && n.combo!.mult > +(b.dataset.m ?? 1); comboK = k; b.dataset.m = String(n.combo!.mult);
+  b.replaceChildren(icon('star'), el('b', '', '×' + n.combo!.mult), el('span', '', n.combo!.hand)); b.classList.toggle('none', n.combo!.mult <= 1);
+  if (up) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); sfx.bonus(); }
+}
 function tickHud() { if (v && playing) ui.tick(v.left - (performance.now() - viewT)); }
 const useTrick = (i: number) => ui.useTrick(i);
 
-const table = createTable($('#stage'), { act: a => act(a as Action), hold: s => holdStart(s), release: () => holdEnd(false), slotX: i => scene.slotX(i), seatX: i => scene.seatX(i) });
+const table0 = createTable($('#stage'), { act: a => act(a as Action), hold: s => holdStart(s), release: () => holdEnd(false), slotX: i => scene.slotX(i), seatX: i => scene.seatX(i) });
+const table = table0; table.onPick = k => { scene.give = k; };
 // ---- marks ----
 let menuSlot = -1; const mm = $('#marks');
 ['★', '✕', ...SUITS].forEach((s, i) => { const b = el('button', '', i < 2 ? '' : s); if (i < 2) b.append(icon(i ? 'cross' : 'star')); b.title = i === 0 ? 'Take this' : i === 1 ? 'Avoid this' : SUIT_NAMES[i - 2]; b.setAttribute('aria-label', b.title); b.onclick = () => { if (menuSlot < 0 || !v) return; const had = v.pings.some(p => p.seat === v!.you && p.slot === menuSlot && p.mark === i + 1); act({ t: 'ping', slot: menuSlot, mark: had ? 0 : i + 1 }); sfx.ping(); menu(-1); }; mm.append(b); });
@@ -156,14 +168,14 @@ function holdStart(slot: number) {
   if (!v || v.phase !== 'live' || (slot < 0 && slot !== SLEEVE) || (slot >= v.slots.length && slot < BOARD) || down !== -1 || v.mg) return;
   if (scene.armed) { scene.armed = false; if (slot >= 0) act({ t: 'power', id: 'swap', slot }); hud(); return; }
   down = slot; downT = performance.now();
-  timer = window.setTimeout(() => { const me = v!.seats[v!.you]; if (me.cuffed) return toast('You are cuffed'); if (!me.lifts && slot !== SLEEVE) return toast('One swap per card turned. Wait for the next one'); menu(-1); sent = true; act({ t: 'reach', slot }); }, 180);
+  timer = window.setTimeout(() => { const me = v!.seats[v!.you]; if (me.cuffed) return toast('You are cuffed'); if (!me.lifts && slot !== SLEEVE) return toast('One swap per card turned. Wait for the next one'); menu(-1); sent = true; act({ t: 'reach', slot, give: table.give(v!) }); }, 180);
 }
 function holdEnd(tap: boolean) { clearTimeout(timer); if (down === -1) return; const slot = down; down = -1; if (sent) { sent = false; act({ t: 'release' }); return; } if (tap && slot >= 0 && slot < BOARD && performance.now() - downT < 260) menu(menuSlot === slot ? -1 : slot); }
 let tipT = 0, tipK = '';
 cv.addEventListener('pointerleave', () => { clearTimeout(tipT); tipK = ''; hide(); });
 cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H, t = ui.canvasTip(x, y, i => scene.seatX(i), (a, b) => scene.slotAt(a, b)); if ((t?.[0] ?? '') !== tipK) { clearTimeout(tipT); tipK = t?.[0] ?? ''; hide(); if (t) tipT = window.setTimeout(() => showAt(t[1], t[2], t[0]), 260); }
   scene.hover = at(e); cv.style.cursor = scene.hover !== -1 && v?.phase === 'live' ? 'grab' : ''; });
-cv.addEventListener('pointerdown', e => { unlock(); if (v?.phase === 'showdown' && scene.hurry()) return; if (v?.mg && mg.cv.classList.contains('inscene')) { const r = cv.getBoundingClientRect(), q = scene.mgHit((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); mg.tap(q?.u ?? null, q?.v ?? null); return; } if (e.button === 0) { const r = cv.getBoundingClientRect(), k = scene.handAt((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); if (k >= 0 && v && ['reveal', 'shuffle', 'live'].includes(v.phase)) { act({ t: 'play', i: k }); sfx.click(); return; } const s = at(e); if (s < 0) { menu(-1); if (scene.armed && s === -1) { scene.armed = false; hud(); } } try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } holdStart(s); } });
+cv.addEventListener('pointerdown', e => { unlock(); if (v?.phase === 'showdown' && scene.hurry()) return; if (v?.mg && mg.cv.classList.contains('inscene')) { const r = cv.getBoundingClientRect(), q = scene.mgHit((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); mg.tap(q?.u ?? null, q?.v ?? null); return; } if (e.button === 0) { const r = cv.getBoundingClientRect(), k = scene.handAt((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); if (k >= 0 && v && ['reveal', 'shuffle', 'live'].includes(v.phase)) { if (v.rules === 'holdem') table.pick(k, v); else act({ t: 'play', i: k }); sfx.click(); return; } const s = at(e); if (s < 0) { menu(-1); if (scene.armed && s === -1) { scene.armed = false; hud(); } } try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } holdStart(s); } });
 cv.addEventListener('pointerup', () => holdEnd(true)); cv.addEventListener('pointercancel', () => holdEnd(false)); cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => holdEnd(false));
 addEventListener('keydown', e => { if (e.repeat || !v || !playing || v.mg || (e.target as HTMLElement).tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toUpperCase(); if (/^[1-9]$/.test(k)) holdStart(+k - 1); const i = 'QWERT'.indexOf(k); if (i >= 0 && v.tricks[i]) useTrick(i); if (k === 'C') act({ t: 'trick', i: -1 }); if (k === 'F') act({ t: 'watch' }); if (k === 'V') act({ t: 'puff' }); if (k === ' ') { e.preventDefault(); if (v.phase === 'showdown') { if (!scene.hurry() && !v.seats[v.you].ready) act({ t: 'ready' }); } else act({ t: 'catch' }); } if (k === 'P') { const me = v.seats[v.you]; act({ t: 'play', i: (me.play + 1) % Math.max(1, me.hand.length) }); } });

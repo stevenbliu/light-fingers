@@ -75,7 +75,7 @@ async function launch() {
 }
 
 /** Open the page with ?test, open a table, deal. Returns the page and the server-side room. */
-async function table(browser, srv, base, name) {
+async function table(browser, srv, base, name, rules = 'crew') {
   const p = await browser.page(base + '/?test');
   await p.until(`!!(document.querySelector('#create') && window.__lf)`, 15000, 'the title screen');
   if (process.env.DEBUG) console.log('title fps', await p.eval(FPS));
@@ -84,7 +84,7 @@ async function table(browser, srv, base, name) {
   await sleep(200); // the roster
   const code = await p.eval(`document.querySelector('#rcode').textContent`), room = srv.rooms.get(code); // this page's own table
   if (!room) throw Error('no table ' + code);
-  await p.eval(`document.querySelector('#deal').click()`);
+  await p.eval(`localStorage.setItem('lf-rules', ${JSON.stringify(rules)}); document.querySelector('#deal').click()`);
   await p.until(`window.__lf.view()`, 10000, 'the first view');
   return { p, room };
 }
@@ -239,6 +239,49 @@ async function showdown(browser, base, srv) {
   await p.close();
 }
 
+/** Hold'em: lobby toggle, both cards count, tap to choose the card he gets, the reach carries it, the combo badge, and the count per player. */
+async function holdem(browser, base, srv) {
+  // lobby toggle (default Hold'em)
+  const q = await browser.page(base + '/?test'); await q.until(`!!(document.querySelector('#create') && window.__lf)`, 15000, 'the title screen');
+  await q.eval(`localStorage.removeItem('lf-rules'); document.querySelector('#create').click()`); await q.until(`!document.querySelector('#rules').hidden && document.querySelector('#rules').textContent.length > 0`, 10000, 'the rules button');
+  const r0 = await q.eval(`document.querySelector('#rules').textContent`); await q.eval(`document.querySelector('#rules').click()`); const r1 = await q.eval(`[document.querySelector('#rules').textContent, localStorage.getItem('lf-rules')]`);
+  ok(r0 === "Hold'em" && r1[0] === 'Classic' && r1[1] === 'crew', `rules toggle: ${r0} -> ${r1}`); await q.eval(`localStorage.removeItem('lf-rules')`); await q.close();
+  const { p, room } = await table(browser, srv, base, 'Holdem', 'holdem'), g = room.game, me = await p.eval('__lf.seat()');
+  ok(g.rules === 'holdem', 'the table was dealt with Hold em rules');
+  for (const end = Date.now() + 120000; !(g.phase === 'live' && g.left > 6000);) { if (Date.now() > end) throw Error('holdem: never live'); g.cheats = []; await sleep(10); }
+  room.autoplay = false; g.cheats = []; g.left = 600000; const act0 = g.act; g.act = (i, a) => i !== me && a.t !== 'ready' ? false : act0.call(g, i, a); // only this page acts
+  await p.until(`__lf.view().phase === 'live' && document.querySelectorAll('#mine .pc').length === 2`, 5000, 'two cards in hand');
+  const h = await p.eval(`(() => { const v = __lf.view(), cs = [...document.querySelectorAll('#mine .pc')]; return { give: cs.findIndex(c => c.classList.contains('give')), keep: cs.filter(c => c.classList.contains('keep')).length, low: v.seats[v.you].hand.reduce((b, c, j, a) => c.r < a[b].r ? j : b, 0), badge: !document.querySelector('#combo').hidden && document.querySelector('#combo b').textContent, mult: v.combo.mult, scene: __lf.scene.give } })()`);
+  ok(h.give === h.low && h.keep === 1 && h.scene === h.low, `default give is the lower card (give ${h.give}, low ${h.low}, scene ${h.scene})`);
+  ok(h.badge === '×' + h.mult, `combo badge ${h.badge} vs x${h.mult}`);
+  const other = 1 - h.give; await p.eval(`document.querySelectorAll('#mine .pc')[${other}].click()`);
+  ok(await p.eval(`document.querySelectorAll('#mine .pc')[${other}].classList.contains('give') && __lf.scene.give === ${other}`), 'tapping the other card makes it the one to give');
+  // hold slot 1 with his eyes away: the reach carries the chosen card
+  const away = () => { g.gaze = { to: me, kind: 'away' }; g.gLeft = 600000; }; away();
+  await p.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))`); for (let t = 0; t < 50 && !g.seats[me].reach; t++) { away(); await sleep(20); }
+  ok(!!g.seats[me].reach && g.seats[me].give === other, `the reach carries give=${g.seats[me].give}, expected ${other}`);
+  await p.eval(`window.dispatchEvent(new KeyboardEvent('keyup', { key: '1' }))`);
+  await p.shot('holdem-live');
+  // the count: his hand first, then each player (beaten or scoring), the combo, the verdict
+  g.act = act0; g.left = 50; room.autoplay = true;
+  await toShowdown(g, room, 'holdem');
+  await p.until(`__lf.view()?.phase === 'showdown' && __lf.scene.tally`, 5000, 'the count to start');
+  const n = await p.eval(`(() => { const v = __lf.view(); return { hands: v.hands.map(x => ({ n: x.used.length, win: x.str > v.house.str })), house: v.house.used.length, ct: v.crew.total, ht: v.house.total, won: v.won, m: v.combo.mult } })()`);
+  await p.eval(`__lf.scene.cnt = null; __lf.beats.length = 0`); let shot = false;
+  for (const end = Date.now() + 30000; !(await p.eval(`!!__lf.scene.tally?.done`));) { if (Date.now() > end) break; if (!shot && await p.eval(`__lf.beats.some(b => b.kind === 'mult' && b.side === 0)`)) { shot = true; await p.shot('holdem-count'); } await sleep(60); }
+  const order = await p.eval(`__lf.beats.map(b => b.kind[0] + b.side + (b.seat ?? '') + (b.win === undefined ? '' : b.win ? 'W' : 'L')).join(' ')`);
+  const want = [...Array(n.house).fill('c1'), 'b1', 'm1', ...n.hands.flatMap((x, i) => [...Array(x.n).fill('c0' + i), 'b0' + i, 'm0' + i + (x.win ? 'W' : 'L')]), ...(n.won ? ['c0'] : []), 'v' + (n.won ? 0 : 1)].join(' ');
+  ok(order === want, `holdem count: beats ${order}, expected ${want}`);
+  await sleep(200);
+  const fin = await p.eval(`({ t: __lf.scene.tally?.crew, c: document.querySelector('#ctot').textContent, h: document.querySelector('#htot').textContent, glyphs: document.querySelectorAll('#csum .plus').length, lost: document.querySelectorAll('#csum .plus.lost').length })`);
+  ok(fin.t === (n.won ? n.ct : 0) && +fin.c === (n.won ? n.ct : 0) && +fin.h === n.ht, `holdem count: crew ${fin.t}/${fin.c} vs ${n.won ? n.ct : 0}, House ${fin.h} vs ${n.ht}`);
+  ok(fin.glyphs === n.hands.length && fin.lost === n.hands.filter(x => !x.win).length, `holdem totals row: ${fin.glyphs} hands, ${fin.lost} beaten`);
+  await sleep(300); await p.shot('holdem-verdict');
+  ok(!p.errors.length, 'holdem: page errors: ' + p.errors.slice(0, 3).join(' | '));
+  console.log(`  give default ok, pick ok, reach give ok; count ${n.hands.map(x => x.win ? 'W' : 'L').join('')} combo x${n.m}, crew ${n.ct} vs House ${n.ht} (${n.won ? 'won' : 'lost'})`);
+  await p.close();
+}
+
 /** A second page at the same table. */
 async function join(browser, base, code, name) {
   const p = await browser.page(base + '/?test');
@@ -370,6 +413,7 @@ try {
     await moment(browser, `http://127.0.0.1:${port1}`, srv1, 'cuff', { call: true, speed: 1 });
     await moment(browser, `http://127.0.0.1:${port1}`, srv1, 'itch', { call: true, speed: 1 });
   }
+  if (mode === 'all' || mode === 'holdem') { console.log('holdem:'); await holdem(browser, `http://127.0.0.1:${fastPort}`, srvFast); }
   if (mode === 'all' || mode === 'showdown') { console.log('showdown count:'); await showdown(browser, `http://127.0.0.1:${fastPort}`, srvFast); }
   if (mode === 'all' || mode === 'vices') { console.log('vices:'); await vices(browser, `http://127.0.0.1:${fastPort}`, srvFast); }
   if (mode === 'all' || mode === 'palm') { console.log('palm:'); await palm(browser, `http://127.0.0.1:${realPort}`, srvReal); }

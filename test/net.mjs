@@ -23,7 +23,7 @@ E.tx({ t: 'join', room: 'ZZZZ' }); await until(() => E.errs.includes('no_room') 
 B.tx({ t: 'start' }); await until(() => B.errs.includes('host'), 'host only');
 A.tx({ t: 'start' }); await until(() => [A, B, C, D].every(c => c.v?.phase === 'intro'), 'intro'); for (const c of [A, B, C, D]) c.act({ t: 'ready' }); await until(() => A.v.phase === 'stake', 'stake'); await until(() => D.v.phase === 'stake', 'stake');
 for (const c of [A, B, C, D]) c.act({ t: 'stake', i: 1 });
-await until(() => A.v.phase === 'reveal', 'reveal'); assert.equal(A.v.bet, 1); assert(A.v.slots.every(s => s.face)); assert.equal(A.v.house, null); assert.equal(A.v.slots.filter(s => s.his).length, 4); assert.equal(A.v.board.length, 5); assert(A.v.board.every(c => c === null)); assert(A.v.seats.every(s => s.hand.length === 2));
+await until(() => A.v.phase === 'reveal', 'reveal'); assert.equal(A.v.bet, 1); assert(A.v.slots.every(s => s.face)); assert.equal(A.v.house, null); assert.equal(A.v.rules, 'holdem'); assert.equal(A.v.slots.filter(s => s.his).length, 2); /* Hold'em by default: he holds 2 */ assert.equal(A.v.board.length, 5); assert(A.v.board.every(c => c === null)); assert(A.v.seats.every(s => s.hand.length === 2));
 // junk
 for (const j of ['', '{', '[]', 'null', '{"t":"act"}', '{"t":"act","a":{"t":"reach","slot":1e9}}', '{"t":"act","a":{"t":"ping","slot":"__proto__","mark":1}}', '{"t":"say","i":"x"}', 'x'.repeat(1500)]) D.ws.send(j);
 D.ws.send(Buffer.from([1, 2, 3])); D.tx({ t: 'say', i: 0 }); await until(() => A.said?.seat === D.seat, 'say after junk');
@@ -36,7 +36,7 @@ const A3 = await client({ room: B.room, token: tokenA }); await until(() => A2.c
 await until(() => A3.v?.phase === 'live', 'live', 30000);
 A3.act({ t: 'ping', slot: 1, mark: 1 }); await until(() => B.v.pings.length === 1, 'ping seen');
 B.act({ t: 'trick', i: -1 }); await until(() => B.v.mg, 'minigame'); assert.equal(C.v.mg, null); B.act({ t: 'mg', i: 0, x: B.v.mg.steps[0].p }); await until(() => C.v.gaze.kind === 'away' && C.v.gaze.to === B.seat, 'a good step pulls his eyes');
-assert.equal(A3.v.board.filter(Boolean).length, 3); C.act({ t: 'play', i: 1 }); await until(() => D.v.seats[C.seat].play === 1, 'play seen');
+assert.equal(A3.v.board.filter(Boolean).length, 3); C.act({ t: 'ping', slot: 0, mark: 1 }); await until(() => D.v.pings.some(p => p.seat === C.seat && p.slot === 0), 'mark seen');
 C.act({ t: 'reach', slot: 2 }); await until(() => D.v.seats[C.seat].reach?.slot === 2 || D.v.seats[C.seat].cuffed || D.v.ev.some(e => e.t === 'swap' && e.seat === C.seat), 'reach seen');
 D.act({ t: 'watch' }); await until(() => A3.v.seats[D.seat].watch || A3.v.phase !== 'live', 'watch seen');
 await until(() => !D.v.seats[C.seat].reach && !B.v.mg, 'reach and minigame end');

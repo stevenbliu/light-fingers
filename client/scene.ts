@@ -1,5 +1,5 @@
 // Canvas look: everything is engraved like a banknote; bright ink only where something matters.
-import type { Card, SwapView, View } from '../engine/types.ts';
+import type { Card, Score, SwapView, View } from '../engine/types.ts';
 import { FX_TEXT, SUITS, rankName } from '../engine/content.ts';
 import { boss, SLEEVE, BOARD } from '../engine/powers.ts';
 import { isStill, settings, suitInk, type Quality } from './settings.ts';
@@ -49,10 +49,12 @@ export function art(card: Card | null) {
 }
 
 /** One beat of the showdown count. side 0 crew, 1 house. at/dur: count-clock ms. */
-export interface Beat { side: 0 | 1; kind: 'card' | 'bonus' | 'mult' | 'verdict'; id: number; pts: number; at: number; dur: number }
+/** seat, win: Hold'em, whose hand this is and whether it beats his. m: the combo multiplier. */
+export interface Beat { side: 0 | 1; kind: 'card' | 'bonus' | 'mult' | 'combo' | 'verdict'; id: number; pts: number; at: number; dur: number; seat?: number; win?: boolean; m?: number }
 /** What the count has shown so far. stage per side: 0 nothing, 1 counting cards, 2 hand bonus in, 3 multiplier in (total shown). */
 export interface Tally { key: string; crew: number; house: number; cs: number; hs: number; i: number; n: number; done: boolean; rate: number; lifted: number }
 const pts = (c: Card) => c.r * (c.fx === 'echo' ? 2 : 1) + (c.up ?? 0);
+const back = (u: number) => { const k = 1.9; u = Math.min(1, Math.max(0, u)); return 1 + (k + 1) * (u - 1) ** 3 + k * (u - 1) ** 2; }; // overshoot
 export const COUNT = { card: 340, bonus: 620, mult: 700, lead: 700, gap: 450 };
 const BOSS_PETALS = ['veil', 'auditor', 'hawk', 'metronome', 'magpie', 'whisper', 'juggler', 'collector', 'bouncer'];
 export class Scene {
@@ -71,6 +73,18 @@ export class Scene {
   counting() { const c = this.cnt; return !!c && this.v?.phase === 'showdown' && c.t < c.end; }
   private plan(v: View) {
     const beats: Beat[] = []; let at = COUNT.lead; const find = (id: number) => [...v.board, ...v.slots.map(s => s.face), ...v.sleeve, ...v.seats.flatMap(s => s.hand)].find(c => c?.id === id) ?? null;
+    if (v.rules === 'holdem' && v.hands && v.house && v.combo) { // his hand sets the bar, then each player, then the crew combo
+      const one = (side: 0 | 1, s: Score, seat?: number, win?: boolean) => {
+        for (const id of s.used) { const c = find(id); beats.push({ side, kind: 'card', id, pts: c ? pts(c) : 0, at, dur: COUNT.card, seat }); at += COUNT.card * (side ? 1 : 0.8); }
+        beats.push({ side, kind: 'bonus', id: -1, pts: s.bonus, at, dur: COUNT.bonus, seat }); at += COUNT.bonus * 0.8;
+        beats.push({ side, kind: 'mult', id: -1, pts: s.total, at, dur: COUNT.mult, seat, win }); at += COUNT.mult;
+      };
+      one(1, v.house); at += COUNT.gap;
+      v.hands.forEach((s, i) => { one(0, s, i, s.str > v.house!.str); at += COUNT.gap / 2; });
+      if (v.won) { beats.push({ side: 0, kind: 'combo', id: -1, pts: v.crew?.total ?? 0, at, dur: COUNT.mult, m: v.combo.mult }); at += COUNT.mult + 200; }
+      beats.push({ side: v.won ? 0 : 1, kind: 'verdict', id: -1, pts: 0, at, dur: 900 });
+      return { beats, end: at + 1 };
+    }
     ([[0, v.crew], [1, v.house]] as const).forEach(([side, s], k) => {
       if (!s) return; if (k) at += COUNT.gap;
       for (const id of s.used) { const c = find(id); beats.push({ side, kind: 'card', id, pts: c ? pts(c) : 0, at, dur: COUNT.card }); at += COUNT.card; }
@@ -86,8 +100,12 @@ export class Scene {
     if (this.cnt?.key !== key) { const b = this.plan(v); this.cnt = { key, beats: b.beats, end: b.end, t: 0, rate: 1, last: t, fired: 0 }; }
     const c = this.cnt; c.t = Math.min(c.end, c.t + Math.max(0, Math.min(2000, t - c.last)) * c.rate); c.last = t;
     while (c.fired < c.beats.length && c.beats[c.fired].at <= c.t) { const b = c.beats[c.fired++]; this.onBeat?.(b, v); }
-    let crew = 0, house = 0, cs = 0, hs = 0, lifted = 0; const on = c.beats.slice(0, c.fired);
-    for (const b of on) { const side = b.side === 0; if (b.kind === 'card') { lifted++; if (side) { crew += b.pts; cs = 1; } else { house += b.pts; hs = 1; } } if (b.kind === 'bonus') { if (side) { crew += b.pts; cs = 2; } else { house += b.pts; hs = 2; } } if (b.kind === 'mult') { if (side) { crew = b.pts; cs = 3; } else { house = b.pts; hs = 3; } } }
+    let crew = 0, house = 0, cs = 0, hs = 0, lifted = 0, bank = 0; const on = c.beats.slice(0, c.fired);
+    if (v.rules === 'holdem') for (const b of on) { // players add up: a hand counts while shown, then stays only if it beat him
+      if (b.side === 1) { if (b.kind === 'card') { lifted++; house += b.pts; hs = 1; } if (b.kind === 'bonus') { house += b.pts; hs = 2; } if (b.kind === 'mult') { house = b.pts; hs = 3; } continue; }
+      if (b.kind === 'card') { lifted++; crew += b.pts; cs = Math.max(cs, 1); } if (b.kind === 'bonus') { crew += b.pts; cs = Math.max(cs, 2); }
+      if (b.kind === 'mult') { bank += b.win ? b.pts : 0; crew = bank; cs = 3; } if (b.kind === 'combo') { crew = b.pts; cs = 3; }
+    } else for (const b of on) { const side = b.side === 0; if (b.kind === 'card') { lifted++; if (side) { crew += b.pts; cs = 1; } else { house += b.pts; hs = 1; } } if (b.kind === 'bonus') { if (side) { crew += b.pts; cs = 2; } else { house += b.pts; hs = 2; } } if (b.kind === 'mult') { if (side) { crew = b.pts; cs = 3; } else { house = b.pts; hs = 3; } } }
     this.tally = { key, crew, house, cs, hs, i: c.fired, n: c.beats.length, done: c.t >= c.end, rate: c.rate, lifted };
   }
   /** Count-clock age of the newest card beat for this card (-1 before it is counted). */
@@ -107,7 +125,15 @@ export class Scene {
   protected countFx(c: C, t: number) {
     const k = this.cnt, v = this.v; if (!k || !v || v.phase !== 'showdown') return; void t;
     for (let i = 0; i < k.fired; i++) {
-      const b = k.beats[i], age = k.t - b.at; if (b.kind !== 'card' || age > 1100) continue; const p = this.cardSpot(b.id); if (!p) continue;
+      const b = k.beats[i], age = k.t - b.at;
+      if (b.kind === 'mult' && b.seat !== undefined && age < 1800) { // Hold'em: each hand lands as a score, or is beaten
+        const x = this.seatX(b.seat), u = age / 1800, z = 26 * back(Math.min(1, age / 300)); c.globalAlpha = u > 0.75 ? (1 - u) / 0.25 : 1;
+        if (b.win) { c.lineWidth = 5; c.strokeStyle = '#0b1411'; c.font = `700 ${z}px Georgia, serif`; c.textAlign = 'center'; c.strokeText('+' + b.pts, x, 438 - ease(u) * 20); text(c, '+' + b.pts, x, 438 - ease(u) * 20, z, '#ffc94a'); }
+        else { c.strokeStyle = '#ff5d6c'; c.lineWidth = 6; c.beginPath(); c.moveTo(x - 40, 480); c.lineTo(x + 40, 556); c.moveTo(x + 40, 480); c.lineTo(x - 40, 556); c.stroke(); text(c, 'beaten', x, 438, z * 0.75, '#ff8a98'); }
+        c.globalAlpha = 1; continue;
+      }
+      if (b.kind === 'combo' && age < 2200) { const u = age / 2200, z = 64 * back(Math.min(1, age / 380)); c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1; c.lineWidth = 8; c.strokeStyle = '#0b1411'; c.font = `700 ${z}px Georgia, serif`; c.textAlign = 'center'; c.strokeText('×' + b.m, W / 2, 330); text(c, '×' + b.m, W / 2, 330, z, '#ffc94a'); text(c, 'crew combo', W / 2, 372, 20, '#e8dcb0'); c.globalAlpha = 1; continue; }
+      if (b.kind !== 'card' || age > 1100) continue; const p = this.cardSpot(b.id); if (!p) continue;
       const u = age / 1100, col = b.side ? '#ff9a7a' : '#7cf0dc', lift = this.liftPx(b.id) * (p.w < 50 ? 1 : 0);
       if (age < b.dur * 1.4) { c.globalAlpha = 1 - age / (b.dur * 1.4); c.strokeStyle = col; c.lineWidth = 4; rr(c, p.x - p.w / 2 - 5, p.y - p.h / 2 - 5 - lift, p.w + 10, p.h + 10, 9); c.stroke(); c.globalAlpha = 1; }
       const z = 30 * (u < 0.15 ? 0.6 + 0.4 * ease(u / 0.15) * 1.25 : 1.1 - 0.1 * ease((u - 0.15) / 0.2)); c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
@@ -115,6 +141,7 @@ export class Scene {
     }
   }
   armed = false; // Switcheroo waiting for a target
+  give = -1; // Hold'em: which of your cards he gets if you swap
   canPick() { const v = this.v; if (!v || v.phase !== 'live') return false; const m = v.seats[v.you]; return m.powers.includes('pick') && m.off !== 'pick' && !v.spent.includes('pick'); }
   slotX(i: number, n = this.v?.slots.length ?? 5) { if (i === SLEEVE) return 1192; const d = Math.min(132, 980 / n); return W / 2 + (i - (n - 1) / 2) * d; }
   seatX(i: number, n = this.v?.seats.length ?? 3) { return W / 2 + (i - (n - 1) / 2) * Math.min(290, 1200 / n); }
@@ -125,7 +152,7 @@ export class Scene {
     const v = this.v; if (!v || !['live', 'showdown'].includes(v.phase)) { this.flags = []; return; }
     this.flags = this.flags.filter(f => t - f.t < f.ms);
     for (const f of this.flags) {
-      let x: number, y: number, w = CW, h = CH; if (f.slot <= -10) { const i = -10 - f.slot, s = v.seats[i]; if (!s) continue; x = this.seatX(i) - 110 + s.play * 46 + 21; y = 512 - 8; w = 42; h = 59; } else { const p = this.spotAt(f.slot); x = p.x; y = p.y; if (f.slot >= BOARD) { w *= BK; h *= BK; } }
+      let x: number, y: number, w = CW, h = CH; if (f.slot <= -10) { const i = -10 - f.slot, s = v.seats[i]; if (!s) continue; x = this.seatX(i) - 110 + (v.rules === 'holdem' ? s.hand.reduce((b, q, j) => q.r < s.hand[b].r ? j : b, 0) : s.play) * 46 + 21; y = 512 - 8; w = 42; h = 59; } else { const p = this.spotAt(f.slot); x = p.x; y = p.y; if (f.slot >= BOARD) { w *= BK; h *= BK; } }
       const u = (t - f.t) / f.ms, a = u < 0.8 ? 1 : (1 - u) / 0.2, pulse = 0.5 + 0.5 * Math.sin(t * 0.018);
       c.globalAlpha = a; c.strokeStyle = '#ff3b8a'; c.lineWidth = 3 + 3 * pulse; rr(c, x - w / 2 - 6, y - h / 2 - 6, w + 12, h + 12, 8); c.stroke();
       c.fillStyle = '#ff3b8a'; c.beginPath(); c.arc(x + w / 2 + 4, y - h / 2 - 4, 13 + 2 * pulse, 0, 7); c.fill(); text(c, '!', x + w / 2 + 4, y - h / 2 - 3, 19, '#fff', 'center', 'Arial, sans-serif'); c.globalAlpha = 1;
@@ -280,7 +307,8 @@ export class Scene {
       const st = s.cuffed ? 'cuffed' : s.mg ? `distracting ${s.mg.hits}/${s.mg.n}` : s.reach ? 'swapping' : s.watch ? 'watching him' : v.phase === 'live' && s.ready ? 'done' : v.phase === 'live' && !s.lifts ? 'swapped' : '';
       if (s.watch) { const ex = x + 70, ey = y - 38; c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.ellipse(ex, ey, 15, 8, 0, 0, 7); c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(ex + 4 * Math.sin(performance.now() * 0.004), ey, 4, 0, 7); c.fill(); } if (st) text(c, st, x - 110, y + 52, 14, s.cuffed ? '#ff8a98' : '#b9d4c6', 'left');
       if (!s.hand.length) text(c, s.ready ? 'ready' : `${s.tricks} tricks`, x, y + 6, 17, '#9dbbac');
-      s.hand.forEach((cd, k) => { const play = k === s.play, px = x - 110 + k * 46, py = y - 20 - (play ? 8 : 0) - this.liftPx(cd.id), win = this.counted(cd.id); c.globalAlpha = play || !s.hand.length ? 1 : 0.62; c.drawImage(art(cd), px, py, 42, 59); c.globalAlpha = 1; if (play || win) { c.strokeStyle = win ? '#ffc94a' : col; c.lineWidth = 2.5; rr(c, px - 1, py - 1, 44, 61, 5); c.stroke(); } });
+      const he = v.rules === 'holdem'; if (he && v.hands?.[i] && s.hand.length) text(c, v.hands[i].hand, x + 110, y + 28, 14, col, 'right');
+      s.hand.forEach((cd, k) => { const play = he ? !(i === v.you && k === this.give) : k === s.play, px = x - 110 + k * 46, py = y - 20 - (play ? 8 : 0) - this.liftPx(cd.id), win = this.counted(cd.id); c.globalAlpha = play || he || !s.hand.length ? 1 : 0.62; c.drawImage(art(cd), px, py, 42, 59); c.globalAlpha = 1; if (he && !play && !win) { c.setLineDash([5, 4]); c.strokeStyle = '#ffc94a'; c.lineWidth = 2.5; rr(c, px - 1, py - 1, 44, 61, 5); c.stroke(); c.setLineDash([]); } if ((play && !he) || win) { c.strokeStyle = win ? '#ffc94a' : col; c.lineWidth = 2.5; rr(c, px - 1, py - 1, 44, 61, 5); c.stroke(); } });
       for (let k = 0; k < Math.min(5, Math.round(s.suspicion)); k++) { c.strokeStyle = '#ff8a98'; c.lineWidth = 1.3; c.beginPath(); c.ellipse(x + 106 - k * 17, y + 50, 7, 4, 0, 0, 7); c.stroke(); c.fillStyle = '#ff8a98'; c.beginPath(); c.arc(x + 106 - k * 17, y + 50, 2, 0, 7); c.fill(); }
       const tags = [s.shield && 'rubber hand', s.quick && 'oiled', s.ghost && 'copy'].filter(Boolean) as string[]; tags.forEach((q, k) => text(c, q, x + 110, y - 12 + k * 15, 12, '#ffc94a', 'right'));
     });

@@ -9,7 +9,7 @@ export const cleanName = v => (typeof v === 'string' ? v.slice(0, 64).replace(/[
 export const parse = s => { try { const m = JSON.parse(s); return m && typeof m === 'object' && !Array.isArray(m) ? m : null; } catch { return null; } };
 
 export class Room {
-  seats = []; game = null; bots = []; host = -1; acc = 0; sent = 0; dirty = false; emptyAt = 0; dead = false;
+  seats = []; game = null; rules = 'holdem'; bots = []; host = -1; acc = 0; sent = 0; dirty = false; emptyAt = 0; dead = false;
   constructor(code, now) { this.code = code; this.now = now; this.last = now(); }
   humans() { return this.seats.flatMap((s, i) => s.conn ? [i] : []); }
   join(conn, m) {
@@ -39,12 +39,13 @@ export class Room {
     this.roster();
   }
   newBot(i) { return new Bot(i, 0.88, (Math.random() * 1e9) | 0); }
-  start() {
+  start(rules = this.rules) {
+    this.rules = rules === 'crew' ? 'crew' : 'holdem';
     // seats whose player never came back before the deal are dropped
     const keep = this.seats.filter(s => s.conn), hostSeat = this.seats[this.host]; this.seats = keep;
     while (this.seats.length < FILL) this.seats.push({ name: BOT_NAMES[this.seats.length], bot: true });
     this.host = this.seats.indexOf(hostSeat);
-    this.game = new Game(crypto.getRandomValues(new Uint32Array(1))[0], this.seats.length);
+    this.game = new Game(crypto.getRandomValues(new Uint32Array(1))[0], this.seats.length, this.rules);
     this.bots = this.seats.map((_, i) => this.newBot(i)); this.acc = 0; this.last = this.now();
     this.seats.forEach((s, i) => s.conn?.send(JSON.stringify({ t: 'welcome', seat: i, room: this.code, token: s.token })));
     this.roster(); this.dirty = true;
@@ -59,7 +60,7 @@ export class Room {
       if (i !== this.host) return conn.send(JSON.stringify({ t: 'err', code: 'host', msg: 'Only the host can deal' }));
       if (!this.game || ['won', 'lost'].includes(this.game.phase)) {
         if (this.game) this.seats = this.seats.filter(s => !s.bot || s.token && this.now() - s.gone < HOLD_MS && s.conn);
-        this.host = this.seats.findIndex(s => s.conn === conn); this.start();
+        this.host = this.seats.findIndex(s => s.conn === conn); this.start(m.rules ?? this.rules);
       }
       return;
     }

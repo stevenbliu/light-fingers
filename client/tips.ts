@@ -8,6 +8,10 @@ const MG: Record<string, string> = { needle: 'Stop the needle in the zone', beat
 const KIND: Record<string, [string, string]> = { solo: ['For you', '#8fbfa6'], team: ['For the crew', '#45e0c8'], risky: ['Strong, with a catch', '#ff7ab0'] };
 /** Everything worth explaining. Short on purpose: two sentences at most. */
 export const CONCEPTS: Record<string, Tip> = {
+  holdem: { title: "Hold'em", icon: 'cards', text: 'Everyone plays their own two cards with the board against his two. Every hand that beats him scores; matching cards across the crew multiply it. Tap to switch.' },
+  classic: { title: 'Classic', icon: 'cards', text: 'One crew hand: each of you plays one card with the board against his. Tap to switch.' },
+  combo: { title: 'Crew combo', icon: 'star', text: 'All the crew cards together, no board. A pair, flush or better multiplies every winning hand.' },
+  give: { title: 'You give this one', icon: 'reload', text: 'When you swap, he gets this card. Tap your other card to give that one instead.' },
   score: { title: 'Score to beat', icon: 'target', text: 'Win rounds to fill the ring before the rounds run out.' },
   chips: { title: 'Chips', icon: 'chips', text: 'Shared by the whole crew. Spend them in the back room after each level.' },
   heat: { title: 'Heat', icon: 'heat', text: 'Every theft warms him up. The hotter he is, the harder he is to fool. It halves after each level.' },
