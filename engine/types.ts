@@ -25,7 +25,8 @@ export type Action =
   | { t: 'open' }
   | { t: 'buy'; i: number }
   | { t: 'reroll' }
-  | { t: 'power'; id: string; slot?: number };
+  | { t: 'power'; id: string; slot?: number }
+  | { t: 'next' };                           // tutorial: go on
 
 /** to: seat index, or -1 = the cards. look = watching, moving = between looks (blind), away = distracted, lure = pretending. */
 export interface Gaze { to: number; kind: 'look' | 'moving' | 'away' | 'lure' }
@@ -58,4 +59,7 @@ export interface View {
   mg: MgView | null; peek: { slot: number; card: Card } | null;
   menu: string[]; smoke: number; // smoke: ms left, hides every mark
   ev: Ev[];
+  /** Practice round only: the step, whether it waits for Next, and the spot to point at (a slot; -2 = your hand). */
+  tut?: { id: TutStep; n: number; of: number; wait: boolean; ok: boolean | null; at: number };
 }
+export type TutStep = 'his' | 'track' | 'find' | 'trick' | 'swap' | 'play' | 'catch' | 'watch' | 'show' | 'done';

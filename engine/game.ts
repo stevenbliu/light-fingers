@@ -338,7 +338,7 @@ export class Game {
     if (this.chips < Math.min(...VICES.map(q => q.cost))) return this.startRound();
     this.enter('bar', BAR_MS); this.menu = this.mix(VICES.map(q => q.id)).slice(0, MENU);
   }
-  private startRound() {
+  protected startRound() {
     const c = [0, 0, 0]; for (const s of this.seats) if (s.vote >= 0) c[s.vote]++;
     let best = 0; for (let i = 1; i < 3; i++) if (c[i] > c[best]) best = i;
     this.bet = best;

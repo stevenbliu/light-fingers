@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:engine": "esbuild engine/game.ts engine/bot.ts --bundle --outdir=server/gen --out-extension:.js=.mjs --format=esm --target=es2022",
+    "build:engine": "esbuild engine/game.ts engine/bot.ts engine/tutorial.ts --bundle --outdir=server/gen --out-extension:.js=.mjs --format=esm --target=es2022",
     "build:client": "esbuild client/main.ts --bundle --minify --sourcemap --target=es2022 --outfile=public/app.js",
     "build:compare": "esbuild client/compare.ts --bundle --minify --sourcemap --target=es2022 --outfile=public/compare.js",
     "build": "npm run build:engine && npm run build:client && npm run build:compare",

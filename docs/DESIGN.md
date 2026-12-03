@@ -84,6 +84,20 @@ The showdown count takes about 8 s: crew cards one by one, hand bonus, multiplie
 Minigames draw on a felt tray in front of your seat (the 2D fallback keeps the panel).
 Lag (test/multi.mjs, 3 tabs, game at 3x): at 150 ms ±50 a catch must be sent with about 345 ms of tell left (908 ms reaction on a 1300 ms tell), against 22 ms at 0 ms.
 
+## Tutorial (Practice)
+A solo practice round from the title screen (Practice). You and two quiet bots, level 1, no boss, no bar. The engine (`engine/tutorial.ts`, a Game subclass) holds the clock and his eyes until you have done each step yourself:
+1. **his**: bright cards are his; remember his best one (Next).
+2. **track**: three slow shuffle moves, two of them with his best card.
+3. **find**: tap where it went and mark it. Right or wrong, the answer is shown (Next).
+4. **trick**: he stares at you; play a trick to pull his eyes. Retry until it works.
+5. **swap**: eyes away and held; hold any of his cards to swap (his best is pointed at).
+6. **play**: tap the stolen card in your hand to play it.
+7. **catch**: he cheats from his cuff and the tell is held open; press Space (a wrong call only costs a little heat).
+8. **watch**: press F; he never cheats while watched (Next).
+9. **show**: streets run fast, then the normal showdown count; Ready ends it.
+10. **done**: Open a table, or Practice again.
+The deal is picked from fixed seeds so that swapping his best card turns a loss into a win. Reaching is blocked until step 5, so you cannot be caught early. Words are one short line per step with a picture; a pointer marks the spot.
+
 ## Settings and performance
 A settings button (top right) holds Picture (Auto, High, Medium, Low), Motion (System, Calm, Full) and Suits (2 or 4 colours), saved per browser.
 Quality levels: 0 full, 1 no bloom, 2 no shadows, 3 also 60% resolution; Auto starts at 0 and steps down when frames run slow.
