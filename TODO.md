@@ -8,16 +8,14 @@ Rules, measurements and decisions live in docs/DESIGN.md, not here.
 
 | # | Task | Done when |
 |---|---|---|
-| 1 | **Multi-player playtest script and lag test** (C3): several pages, one table, added delay | net and UI checks pass at 150 ms lag |
-| 2 | **Showdown that scores card by card** (B3), and a skip for long animations | each phase can be sped up or skipped |
-| 3 | **Vice scenes in play** (D2): the 8 vice scenes in client/props.ts trigger at the owner's seat when ordered | each vice plays in a live game, checked by test:ui |
-| 4 | **A real palm** (B2): his hand visibly palms a card in the shuffle | a palm reads as a palm with no HUD text |
-| 5 | **Minigames inside the scene** (B7), not in a panel | looks like part of the table |
-| 6 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
-| 7 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
-| 8 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
+| 1 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
+| 2 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
+| 3 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
+| 4 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
+| 5 | **Hands private or shared?** engine/game.ts:529 sends every hand to every seat (bots and test/net.mjs use them) | decision made, engine and tests match it (needs you) |
+| 6 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
 
-In progress (agents, 2026-12-02): 1 (multiplayer test), 2-5 in order (scene). Next wave: 6, then 7 (needs a new npm package: ask first).
+Rapier (4) needs a new npm package: ask first.
 
 Blocked: the :8090 server (started by another session) runs the old engine; restart it, or use :8092 (`light-fingers-test`). Needs you or that session.
 

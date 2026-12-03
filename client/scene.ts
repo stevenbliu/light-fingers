@@ -139,6 +139,10 @@ export class Scene {
   say(s: string) { this.line = s; this.lineT = performance.now(); }
   bubble(seat: number, s: string, good: boolean | null = null) { this.bubbles = this.bubbles.filter(b => b.seat !== seat); this.bubbles.push({ seat, s, t: performance.now(), good }); }
   fly(slot: number, seat: number, card: Card | null) { this.flies.push({ x0: this.slotX(slot), y0: ROW, x1: this.seatX(seat), y1: 520, t: performance.now(), card }); this.burst(this.slotX(slot), ROW, SEAT[seat], 14); }
+  /** Draw the minigame canvas inside the scene (3D: a tray on the felt). False: keep the DOM panel. */
+  mgAttach(_cv: HTMLCanvasElement) { return false; }
+  /** Where a screen-layout point lands on the minigame tray (0..1 across and down), or null. */
+  mgHit(_x: number, _y: number): { u: number; v: number } | null { return null; }
   setQuality(_q: Quality) { /* the flat table has one quality */ }
   refreshCards() { /* the flat table redraws its cards every frame */ }
   hit(color: string, k: number) { this.flash = 1; this.flashC = color; if (!still) this.shake = k; }
@@ -247,6 +251,7 @@ export class Scene {
     c.strokeStyle = col; c.lineWidth = 4; rr(c, x - CW / 2 - 4, ROW - CH / 2 - 4, CW + 8, CH + 8, 10); c.stroke();
     rose(c, x + CW / 2 - 6, ROW - CH / 2 + 6, 20 + 16 * Math.sin(u * 9), 6, col, t * 0.004, 3);
     if (g) { c.fillStyle = '#f1ecd9'; c.beginPath(); c.moveTo(x + CW / 2 - 44, ROW - CH / 2); c.lineTo(x + CW / 2, ROW - CH / 2); c.lineTo(x + CW / 2, ROW - CH / 2 + 50); c.closePath(); c.fill(); text(c, s.r !== undefined ? rankName(s.r) : SUITS[s.s!], x + CW / 2 - 13, ROW - CH / 2 + 15, 21, suitInk(s.s ?? 0), 'center', s.r !== undefined ? 'Georgia, serif' : 'Arial, sans-serif'); }
+    if (!g) return; // a palm is told by his hands alone (scene3d); the pink outline only says you were the one who saw it
     const m = g ? (s.r !== undefined ? `only you saw: it is ${rankName(s.r) === 'A' || s.r === 8 ? 'an' : 'a'} ${rankName(s.r)}` : `only you saw: it is a ${['spade', 'heart', 'diamond', 'club'][s.s!]}`) : 'only you saw: he swapped in a low card';
     c.font = '600 17px Georgia, serif'; const w = c.measureText(m).width + 24, mx = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, x)); c.fillStyle = col; rr(c, mx - w / 2, ROW + CH / 2 + 10, w, 32, 8); c.fill(); text(c, m, mx, ROW + CH / 2 + 27, 17, '#14091a');
   }

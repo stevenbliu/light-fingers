@@ -57,6 +57,16 @@ for (const boss of [null, 'shark']) for (const kind of ['cuff', 'itch']) {
   else { assert(e.t === 'catch' && e.ok && !g.tell && g.chips > chips, 'real catch should pay: ' + JSON.stringify(e)); assert(g.heat <= heat, 'real catch must not add heat'); }
 }
 console.log('catch ok');
+// showdown skip: the 14 s wait holds while anyone is not ready, and ends on the next tick once everyone is
+{
+  const g = new Game(91, 3); let t = 0;
+  while (g.phase !== 'showdown') { g.step(); if (!['live', 'showdown'].includes(g.phase)) g.seats.forEach((_, i) => g.act(i, { t: 'ready' })); else if (g.phase === 'live') g.seats.forEach(z => { z.ready = true; }); assert(++t < 40000, 'showdown test never reached the showdown'); }
+  const left = g.left; assert(left > 10000, 'showdown wait too short: ' + left);
+  assert(g.act(0, { t: 'ready' }) && g.act(1, { t: 'ready' }), 'ready refused at the showdown');
+  for (let k = 0; k < 20; k++) g.step(); assert.equal(g.phase, 'showdown', 'showdown ended with a seat not ready');
+  assert(g.act(2, { t: 'ready' })); g.step(); assert.notEqual(g.phase, 'showdown', 'everyone ready did not end the showdown');
+  console.log('showdown skip ok');
+}
 // hidden info
 {
   let checked = 0; const seen = { sleeve: 0, palm: 0, glimpse: 0, touch: 0, covered: 0 };

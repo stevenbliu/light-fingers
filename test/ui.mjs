@@ -6,6 +6,9 @@
 //   node test/ui.mjs runs 6          6 full bot-played runs side by side, page errors and invariants checked
 //   node test/ui.mjs cheat           just the scripted cheat moments
 //   node test/ui.mjs showdown        the showdown count, speeding it up, skipping it, everyone ready ends the wait
+//   node test/ui.mjs vices           each vice scene plays at its owner's seat, on two pages, when ordered and when it takes effect
+//   node test/ui.mjs palm            a palm (seen by its witness) against a touch: card under the hand, up the cuff
+//   node test/ui.mjs minigame        the minigame tray on the felt; taps on it hit and miss as before
 //   node test/ui.mjs prefs           settings panel, calm motion banner, quality levels and their frame rate in software rendering
 //   add --shots to save screenshots to test/ui-out/
 import { spawn } from 'node:child_process';
@@ -198,13 +201,13 @@ async function showdown(browser, base, srv) {
     const s = await p.eval(`(() => { const t = __lf.scene.tally; return t && { ...t, ctot: document.querySelector('#ctot').textContent, htot: document.querySelector('#htot').textContent, gap: !document.querySelector('#gap').hidden } })()`); if (!s) break;
     seen.push(s); if (process.env.DEBUG) console.log(Date.now() - t0, g.phase, g.left, JSON.stringify(s));
     if (!shotC && s.cs === 1 && s.lifted >= 2) { shotC = true; await p.shot('showdown-crew-count'); }
-    if (!shotH && s.hs === 1 && s.lifted >= n.crew + 2) { shotH = true; await p.shot('showdown-house-count'); }
+    if (!shotH && s.hs >= 1) { shotH = true; await p.shot('showdown-house-count'); }
     if (s.done || Date.now() - t0 > 20000) break; await sleep(40);
   }
-  const ms = Date.now() - t0, last = seen.at(-1) ?? {}, lifts = new Set(seen.map(s => s.lifted));
+  const ms = Date.now() - t0, last = seen.at(-1) ?? {};
   ok(last.done, 'showdown: the count never finished ' + p.errors.slice(0, 2).join(' | '));
   const order = (await p.eval(`__lf.beats.map(b => b.kind[0] + b.side).join(' ')`)), want = [...Array(n.crew).fill('c0'), 'b0', 'm0', ...Array(n.house).fill('c1'), 'b1', 'm1', 'v' + (n.won ? 0 : 1)].join(' ');
-  ok(order === want, `showdown: beats ${order}, expected ${want}`); void lifts;
+  ok(order === want, `showdown: beats ${order}, expected ${want}`);
   ok(await p.eval(`__lf.scene.cnt.beats.every((b, i, a) => !i || b.at - a[i - 1].at >= 300)`), 'showdown: beats are not spaced out one by one');
   ok(seen.every((s, i) => !i || (s.cs >= seen[i - 1].cs && s.hs >= seen[i - 1].hs && s.lifted >= seen[i - 1].lifted)), 'showdown: the count went backwards');
   const firstH = seen.findIndex(s => s.hs > 0), lastC = seen.findIndex(s => s.cs === 3); ok(lastC >= 0 && firstH >= lastC, 'showdown: the House was counted before the crew had its multiplier');
@@ -232,6 +235,124 @@ async function showdown(browser, base, srv) {
   await p.close();
 }
 
+/** A second page at the same table. */
+async function join(browser, base, code, name) {
+  const p = await browser.page(base + '/?test');
+  await p.until(`!!(document.querySelector('#joinb') && window.__lf)`, 15000, 'the title screen (2nd page)');
+  await p.eval(`document.querySelector('#name').value = ${JSON.stringify(name)}; document.querySelector('#code').value = ${JSON.stringify(code)}; document.querySelector('#joinb').click()`);
+  await p.until(`__lf.seat() >= 0`, 10000, 'the second seat');
+  return p;
+}
+/** Record every set piece the scene starts (id, seat, phase), whatever the frame rate. */
+const SPY = `(() => { const P = __lf.scene.props; if (P.spied) return; P.spied = true; const f = P.play.bind(P); window.__plays = []; P.play = (id, seat, x, h) => { __plays.push({ id, seat, ph: __lf.view()?.phase }); return f(id, seat, x, h); }; })()`;
+/** Vices: each of the 8 is ordered at a real bar; its scene plays at the owner's seat on both pages when ordered and again when it takes effect. */
+async function vices(browser, base, srv) {
+  const p1 = await browser.page(base + '/?test');
+  await p1.until(`!!(document.querySelector('#create') && window.__lf)`, 15000, 'the title screen');
+  await p1.eval(`document.querySelector('#name').value = 'Bar'; document.querySelector('#create').click()`);
+  await p1.until(`__lf.seat() >= 0 && document.querySelector('#rcode').textContent.length === 4`, 10000, 'the lobby');
+  const code = await p1.eval(`document.querySelector('#rcode').textContent`), room = srv.rooms.get(code), p2 = await join(browser, base, code, 'Mate');
+  await sleep(300); await p1.eval(`document.querySelector('#deal').click()`); await p1.until(`__lf.view()`, 10000, 'the first view'); await p2.until(`__lf.view()`, 10000, 'the first view (2nd page)');
+  const pages = [p1, p2]; for (const p of pages) await p.eval(SPY);
+  const g = room.game, batches = [['whiskey', 'cigar', 'friend'], ['espresso', 'shades', 'parrot'], ['mustache', 'steak', 'whiskey']];
+  let shot = 0;
+  for (const batch of batches) {
+    for (const end = Date.now() + 240000; g.phase !== 'bar';) { if (Date.now() > end || ['won', 'lost'].includes(g.phase)) throw Error('vices: no bar (' + g.phase + ')'); await sleep(2); }
+    room.autoplay = false; g.menu = [...new Set(batch)]; g.chips += 60; g.left = 60000;
+    g.seats.forEach((q, i) => { q.vice = null; q.ready = false; q.buzz = 0; ok(g.act(i, { t: 'order', id: batch[i] }), `vices: ${batch[i]} could not be ordered`); });
+    for (const p of pages) await p.until(`__lf.view()?.seats.every(s => s.vice)`, 5000, 'the orders to reach the page');
+    await sleep(500); if (shot++ === 0) await p1.shot('vices-ordered');
+    g.left = 100; room.autoplay = true;
+    for (const end = Date.now() + 60000; g.phase !== 'live';) { if (Date.now() > end) throw Error('vices: never went live'); await sleep(1); }
+    room.autoplay = false; // the people's seats wait, so the first street runs its full time (the parrot squawks 4 s in)
+    const cig = batch.indexOf('cigar'); if (cig >= 0) { const q = g.seats[cig]; q.mg = null; q.reach = null; ok(g.act(cig, { t: 'puff' }), `vices: the cigar would not puff (phase ${g.phase}, vice ${q.vice}, used ${q.used}, mg ${!!q.mg})`); }
+    for (const end = Date.now() + 20000; !(g.phase !== 'live' || g.street > 0 || g.left < 16000 - 4800);) await sleep(5);
+    room.autoplay = true;
+    await sleep(800); if (shot === 1) await p1.shot('vices-live');
+    for (const [k, p] of pages.entries()) {
+      const want = JSON.stringify(batch.flatMap((id, i) => [[id, i, 'bar'], [id, i, 'live']]));
+      await p.until(`${want}.every(([id, seat, ph]) => __plays.some(q => q.id === id && q.seat === seat && q.ph === ph))`, 10000).catch(() => null);
+      const plays = await p.eval(`__plays.slice()`);
+      batch.forEach((id, i) => {
+        ok(plays.some(q => q.id === id && q.seat === i && q.ph === 'bar'), `vices: page ${k + 1} did not see ${id} ordered at seat ${i}`);
+        const fx = id; // puff plays the cigar, a squawk the parrot
+        ok(plays.some(q => q.id === fx && q.seat === i && q.ph === 'live'), `vices: page ${k + 1} did not see ${id} take effect at seat ${i} (${JSON.stringify(plays.filter(q => q.seat === i))})`);
+      });
+      await p.eval(`__plays.length = 0`);
+    }
+  }
+  for (const [k, p] of pages.entries()) ok(!p.errors.length, `vices: page ${k + 1} errors: ${p.errors.slice(0, 3).join(' | ')}`);
+  console.log(`  8 vices ordered at 3 bars, each seen on both pages when ordered and when it took effect`);
+  await p1.close(); await p2.close();
+}
+
+/** A palm reads as a palm in his hands alone: the witness sees the card slide under his hand and go up his cuff; a touch (and a palm someone else witnessed) never moves a card. */
+async function palm(browser, base, srv) {
+  const { p, room } = await table(browser, srv, base, 'Palm'), g = room.game;
+  for (const end = Date.now() + 120000; g.phase !== 'shuffle';) { if (Date.now() > end) throw Error('palm: never shuffled'); await sleep(2); }
+  const step0 = Object.getPrototypeOf(g).stepShuffle; g.stepShuffle = function () { if (this.move) step0.call(this); }; // the shuffle holds between the test's moves
+  for (const end = Date.now() + 5000; g.move && Date.now() < end;) await sleep(2);
+  // freeze the page's own frame loop while the test draws chosen moments, so a picture shows that moment
+  await p.eval(`(() => { const sc = __lf.scene; sc.realFrame = sc.realFrame ?? sc.frame.bind(sc); })()`);
+  const sample = (u) => `(() => { const sc = __lf.scene, s = sc.sw; sc.realFrame(s.t + ${u} * s.ms); const i = sc.palmInfo; return { u: ${u}, kind: s.kind, fly: sc.palmFly.g.visible, slot: sc.deck[s.a].g.visible, fx: i.fx, fy: i.fy, fz: i.fz, sx: i.sx, sz: i.sz, hx: i.hx, hy: i.hy, hz: i.hz, curl: i.curl } })()`;
+  const out = {};
+  for (const [name, kind, seer] of [['palm', 'palm', 0], ['touch', 'touch', 1], ['other-palm', 'palm', 1]]) {
+    const n0 = await p.eval(`__lf.scene.sw?.n ?? -1`);
+    g.begin({ kind, a: -1, b: -1, ms: 1600, blind: [], seer, what: 'r' });
+    await p.until(`(__lf.scene.sw?.n ?? -1) !== ${n0}`, 5000, name + ' to reach the page');
+    for (const end = Date.now() + 8000; g.move && Date.now() < end;) await sleep(1);
+    await p.eval(`__lf.scene.frame = () => {}`);
+    const run = []; for (let k = 0; k <= 40; k++) run.push(await p.eval(sample(k / 40)));
+    for (const u of name === 'palm' ? [0.3, 0.5, 0.76] : [0.5]) { await p.eval(sample(u)); await p.shot(`${name}-${Math.round(u * 100)}`); }
+    await p.eval(`__lf.scene.frame = __lf.scene.realFrame`);
+    out[name] = run;
+  }
+  const P = out.palm, d = (a, x, z) => Math.hypot(a.fx - x, a.fz - z);
+  if (process.env.DEBUG) for (const q of P) console.log(JSON.stringify(q, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v));
+  ok(P[0].kind === 'palm', 'palm: the witness got ' + P[0].kind);
+  ok(P.some(q => q.u <= 0.3 && q.fly && d(q, q.sx, q.sz) < 0.35), 'palm: the card never started sliding from its spot');
+  ok(P.some(q => q.u > 0.45 && q.u < 0.7 && q.fly && !q.slot && q.curl > 0.85 && d(q, q.hx, q.hz) < 0.5), 'palm: no moment with the card under a closed hand');
+  ok(P.some(q => q.u > 0.7 && q.u < 0.82 && q.fly && q.fz < q.sz - 0.5 && q.fy > 0.3), 'palm: the card never went up toward his cuff');
+  ok(P.filter(q => q.u >= 0.9).every(q => !q.fly && q.slot), 'palm: the spot is not refilled at the end');
+  for (const k of ['touch', 'other-palm']) { const R = out[k]; ok(R.every(q => q.kind === 'touch'), `${k}: page saw ${R[0].kind}, expected a touch`); ok(R.every(q => !q.fly && q.slot), `${k}: a touch moved a card`); }
+  ok(!p.errors.length, 'palm: page errors: ' + p.errors.slice(0, 3).join(' | '));
+  console.log(`  palm: card slides under, hand closes (curl ${Math.max(...P.map(q => q.curl)).toFixed(2)}), card up the cuff; touch and an unwitnessed palm move nothing`);
+  delete g.stepShuffle; await p.close();
+}
+
+/** Minigames on a tray in the scene, not in a panel: the tray sits on the felt in front of you, and taps on it play the game with unchanged rules. */
+async function minigame(browser, base, srv) {
+  const { p, room } = await table(browser, srv, base, 'Tray'), g = room.game;
+  for (const end = Date.now() + 120000; !(g.phase === 'live' && g.left > 9000);) { if (Date.now() > end) throw Error('minigame: never live'); await sleep(5); }
+  room.autoplay = false; const me = g.seats[0];
+  for (const end = Date.now() + 4000; (me.reach || me.mg) && Date.now() < end;) await sleep(10);
+  me.reach = null; me.mg = null; me.cuffed = 0; me.tricks = ['chips']; g.left = 60000; // Dropped Chips: Pop, which needs a tap on the right spot
+  await p.until(`__lf.view()?.tricks?.length === 1 && !__lf.view().seats[__lf.view().you].mg`, 5000, 'the trick to reach the page');
+  await p.eval(`__lf.act({ t: 'trick', i: 0 })`);
+  for (const end = Date.now() + 5000; !me.mg && Date.now() < end;) await sleep(2); ok(!!me.mg, 'minigame: did not start'); me.mg.steps.forEach(q => { q.limit = 60000; }); // no timeouts: this checks taps, not speed
+  await p.until(`__lf.view()?.mg`, 5000, 'the minigame to start');
+  await p.until(`__lf.scene.tray && __lf.scene.tray.g.visible && __lf.scene.tray.k > 0.6`, 15000, 'the tray to rise');
+  const st = await p.eval(`(() => { const sc = __lf.scene, a = sc.mgScreen(0, 0), b = sc.mgScreen(1, 1), mg = document.querySelector('#mg'); return { a, b, panel: getComputedStyle(mg).display } })()`);
+  ok(st.panel === 'none', 'minigame: the old panel still shows (' + st.panel + ')');
+  ok(st.a.y >= 582 && st.b.y <= 718 && st.a.x > 250 && st.b.x < 1030, `minigame: the tray is not on the felt in front of you, clear of the seat panels (${JSON.stringify(st)})`);
+  await p.shot('minigame-tray');
+  // tap each chip where the tray shows it, then once off the chip
+  const tapAt = async (u, v) => { const q = await p.eval(`(() => { const s = __lf.scene.mgScreen(${u}, ${v}), c = document.querySelector('#cv'), r = c.getBoundingClientRect(); return { x: r.left + s.x / 1280 * r.width, y: r.top + s.y / 720 * r.height }; })()`); await p.eval(`(() => { const el = document.elementFromPoint(${q.x}, ${q.y}); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: ${q.x}, clientY: ${q.y}, button: 0, pointerId: 1 })); return el.id || el.tagName; })()`); };
+  const target = await p.eval(`(() => { const m = __lf.view().mg; return { n: m.n, i: m.i, s: m.steps[m.i] } })()`);
+  const steps0 = await p.eval(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).length`);
+  await tapAt(target.s.p, target.s.q);
+  await p.until(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).length > ${steps0}`, 5000, 'the tap to score');
+  const hit = await p.eval(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).at(-1)`);
+  ok(hit.ok, 'minigame: a tap on the chip on the tray missed');
+  await p.until(`__lf.view()?.mg?.i === ${target.i + 1}`, 5000, 'the next chip').catch(() => null);
+  const t2 = await p.eval(`(() => { const m = __lf.view().mg; return m && { i: m.i, s: m.steps[m.i] } })()`);
+  if (t2) { const off = { u: t2.s.p > 0.5 ? 0.05 : 0.95, v: 0.5 }; const n1 = await p.eval(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).length`); await tapAt(off.u, off.v); await p.until(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).length > ${n1}`, 5000, 'the miss to score'); ok(!(await p.eval(`__lf.ev.filter(e => e.t === 'step' && e.seat === __lf.seat()).at(-1).ok`)), 'minigame: a tap off the chip counted as a hit'); }
+  await sleep(300); await p.shot('minigame-tray-after');
+  ok(!p.errors.length, 'minigame: page errors: ' + p.errors.slice(0, 3).join(' | '));
+  console.log(`  tray at screen ${Math.round(st.a.x)},${Math.round(st.a.y)} to ${Math.round(st.b.x)},${Math.round(st.b.y)}; tap on the chip hit, tap off it missed`);
+  await p.close();
+}
+
 const SPEED = 3, t0 = Date.now();
 const FPS = `new Promise(r => { let n = 0; const a = performance.now(); const f = () => { n++; if (performance.now() - a < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); })`;
 const srvFast = await createServer({ speed: 8, autoplay: true }), fastPort = await srvFast.listen(0, '127.0.0.1');
@@ -246,6 +367,9 @@ try {
     await moment(browser, `http://127.0.0.1:${port1}`, srv1, 'itch', { call: true, speed: 1 });
   }
   if (mode === 'all' || mode === 'showdown') { console.log('showdown count:'); await showdown(browser, `http://127.0.0.1:${fastPort}`, srvFast); }
+  if (mode === 'all' || mode === 'vices') { console.log('vices:'); await vices(browser, `http://127.0.0.1:${fastPort}`, srvFast); }
+  if (mode === 'all' || mode === 'palm') { console.log('palm:'); await palm(browser, `http://127.0.0.1:${realPort}`, srvReal); }
+  if (mode === 'all' || mode === 'minigame') { console.log('minigame tray:'); await minigame(browser, `http://127.0.0.1:${port1}`, srv1); }
   if (mode === 'all' || mode === 'prefs') { console.log('settings:'); await prefs(browser, `http://127.0.0.1:${port1}`, srv1); }
   if (mode === 'all' || mode === 'runs') {
     console.log(`${nRuns} full runs, bots in every seat (game at 8x):`);

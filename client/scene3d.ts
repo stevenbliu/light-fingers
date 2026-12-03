@@ -71,7 +71,7 @@ class CardMesh {
   update(dt: number) { if (this.delay > 0) this.delay -= dt; else this.flip += (this.target - this.flip) * (1 - 0.84 ** dt); const k = Math.sin(Math.PI * Math.min(1, Math.max(0, this.flip))); this.inner.rotation.y = Math.PI * (1 - this.flip); this.inner.position.z = 0.03 + k * 0.75; this.bend.value += (k * 0.5 - this.bend.value) * 0.25; }
   free() { this.f.geometry.dispose(); this.fm.dispose(); (this.b.material as T.Material).dispose(); }
 }
-const CHIPS = 220;
+const CHIPS = 220, TRAY_TILT = 0.15;
 export class Scene3D extends Scene {
   private gl: T.WebGLRenderer; private s3 = new T.Scene(); private cam = new T.PerspectiveCamera(22, W / H, 1, 70); private comp: EffectComposer; private bloom: UnrealBloomPass; private ray = new T.Raycaster();
   private deck: CardMesh[] = []; private cw = 1; private ch = 1.4; private deal: Hand[] = []; private crew: Hand[] = []; private head = new T.Group(); private body = new T.Group(); private eyes: T.Group[] = []; private lids: T.Mesh[][] = []; private brows: T.Mesh[] = []; private iris: T.MeshStandardMaterial[] = []; private mouth = new T.Group(); private look = V(0, 0, 1);
@@ -79,7 +79,7 @@ export class Scene3D extends Scene {
   private chipM!: T.InstancedMesh; private chip = Array.from({ length: CHIPS }, () => ({ p: V(0, -9, 0), v: V(), r: V(), w: V(), on: false, rest: 0 })); private chipN = 0; private fl: { m: CardMesh; a: T.Vector3; b: T.Vector3; t: number }[] = [];
   private rims: T.PointLight[] = []; private look3: BossLook | null = null; private bossId: string | null = null; private suit!: T.MeshStandardMaterial;
   private props!: Props; private evN = -1; private rif: T.Mesh[] = []; private clothP!: T.BufferAttribute; private mood = 0; private recoil = 0; private blink = 2; private slow = 16; private level = 0; private lastT = 0; private prev = ''; private gw = 0; private lidV = [0.3, 0.3]; private phaseT = 0; private slK = 0;
-  private brd: CardMesh[] = []; private palmCard!: CardMesh; private tl = { n: -1, t: 0, ms: 1, kind: '', at: -1 };
+  private brd: CardMesh[] = []; private tray: { g: T.Group; face: T.Mesh<T.PlaneGeometry>; tex: T.CanvasTexture; k: number } | null = null; private palmCard!: CardMesh; private palmFly!: CardMesh; palmInfo = { u: -1, fly: false, fx: 0, fy: 0, fz: 0, slot: true, sx: 0, sz: 0, curl: 0, hx: 0, hy: 0, hz: 0 }; private tl = { n: -1, t: 0, ms: 1, kind: '', at: -1 };
   constructor(cv: HTMLCanvasElement) {
     super(cv); const glc = document.createElement('canvas'); glc.id = 'gl'; glc.style.cssText = 'position:absolute;inset:0;width:1280px;height:720px;pointer-events:none';
     this.gl = new T.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: 'high-performance' }); cv.before(glc);
@@ -130,7 +130,7 @@ export class Scene3D extends Scene {
     const dp = new Float32Array(900); for (let i = 0; i < 900; i += 3) { dp[i] = (Math.random() - 0.5) * 14; dp[i + 1] = Math.random() * 6; dp[i + 2] = -5 + Math.random() * 9; } const dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(dp, 3)); this.dust = new T.Points(dg, new T.PointsMaterial({ color: '#ffe9b8', size: 0.025, transparent: true, opacity: 0.5, depthWrite: false })); s.add(this.dust);
     this.chipM = new T.InstancedMesh(new T.CylinderGeometry(0.19, 0.19, 0.06, 26), new T.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 }), CHIPS); this.chipM.castShadow = true; this.chipM.frustumCulled = false; const cols = ['#ffc94a', '#e0335a', '#1fbf9f', '#f1ecd9']; for (let i = 0; i < CHIPS; i++) this.chipM.setColorAt(i, new T.Color(cols[i % 4])); s.add(this.chipM);
     for (let i = 0; i < 5; i++) { const m = new CardMesh(this.cw * BK, this.ch * BK); m.g.visible = false; this.brd.push(m); s.add(m.g); }
-    this.palmCard = new CardMesh(this.cw * 0.5, this.ch * 0.5); this.palmCard.g.visible = false; s.add(this.palmCard.g);
+    this.palmCard = new CardMesh(this.cw * 0.5, this.ch * 0.5); this.palmCard.g.visible = false; s.add(this.palmCard.g); this.palmFly = new CardMesh(this.cw, this.ch); this.palmFly.g.visible = false; s.add(this.palmFly.g);
   }
   /** Automatic step-down: bloom, then shadows, then resolution. */
   /** 0 full, 1 no bloom, 2 no shadows, 3 also 60% resolution. Auto starts at 0 and steps down when frames run slow. */
@@ -148,6 +148,8 @@ export class Scene3D extends Scene {
     this.brd.forEach((m, i) => { m.g.visible = bOn; if (!bOn) { m.flip = m.target = 0; return; } const c = v.board[i] ?? null; m.setFace(c); const tg = c ? 1 : 0; if (tg !== m.target) { m.target = tg; m.delay = ph === 'live' ? i * 5 : 0; } });
     if (v.tell && v.tell.n !== this.tl.n) this.tl = { n: v.tell.n, t: performance.now(), ms: v.tell.ms, kind: v.tell.kind, at: v.tell.at }; else if (!v.tell) this.tl.t = 0;
     if (ph !== old) { this.phaseT = performance.now(); if (ph !== 'live' && !(old === 'bar' && ph === 'reveal')) this.props.clear(); }
+    // vices that work all round show again at the owner's seat when the round goes live (cigar, parrot and a peeling mustache have their own moments)
+    if (ph === 'live' && old === 'shuffle') v.seats.forEach((q, i) => { if (q.vice && ['whiskey', 'friend', 'espresso', 'shades', 'steak', 'mustache'].includes(q.vice)) { const id = q.vice; setTimeout(() => { if (this.v?.phase === 'live') this.props.play(id, i, this.seatX(i), false); }, 250 + i * 450); } });
     const last = v.ev.at(-1)?.n ?? 0; if (this.evN < 0 || last < this.evN) this.evN = last;
     for (const e of v.ev) if (e.n > this.evN) { this.evN = e.n; if (e.t === 'mg' && e.s) this.props.play(e.s, e.seat, this.seatX(e.seat), true); else if (e.t === 'trick' && e.s) { if (v.seats[e.seat]?.mg || this.props.list.some(p => p.seat === e.seat && p.id === e.s && p.hold)) this.props.stop(e.seat); else if (e.v === undefined) this.props.play(e.s, e.seat, this.seatX(e.seat), false); } else if (e.t === 'pull' && e.seat === v.you) this.props.pull(e.v ?? 0); else if (e.t === 'reach') this.props.stop(e.seat); else if (e.t === 'order' && e.s) this.props.play(e.s, e.seat, this.seatX(e.seat), false); else if (e.t === 'puff') this.props.play('cigar', e.seat, this.seatX(e.seat), false); else if (e.t === 'squawk') this.props.play('parrot', e.seat, this.seatX(e.seat), false); else if (e.t === 'peel') this.props.play('mustache', e.seat, this.seatX(e.seat), false); }
   }
@@ -155,6 +157,26 @@ export class Scene3D extends Scene {
     if (id === this.bossId) return; this.bossId = id; if (this.look3) { this.head.remove(this.look3.group); this.look3.group.traverse(o => { if (o instanceof T.Mesh) { o.geometry.dispose(); (o.material as T.Material).dispose(); } }); this.look3 = null; }
     const b = boss(id); this.rims[0].color.set(b ? b.ink : '#2fe0b8'); this.rims[1].color.set(b ? b.ink : '#ff9a4d'); this.rims.forEach(r => { r.intensity = b ? 48 : 24; }); this.suit.color.set(b ? b.ink : '#1d2f3a').multiplyScalar(b ? 0.35 : 1);
     if (b) { this.look3 = bossLook(b.id, b.ink); this.head.add(this.look3.group); }
+  }
+  /** The minigame lives on a brass-rimmed baize tray propped on the felt in front of you. */
+  override mgAttach(cv: HTMLCanvasElement) {
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    const a = this.px(340, 670), b = this.px(940, 670), w = a.distanceTo(b), h = w * 150 / 620, g = new T.Group();
+    const face = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.9 })); face.receiveShadow = true; g.add(face);
+    const brass = new T.MeshStandardMaterial({ color: '#e8b54a', metalness: 0.7, roughness: 0.3 }), wood = engraved('#5a2b18', { rough: 0.35, dens: 60 });
+    mesh(new T.BoxGeometry(w + 0.22, h + 0.22, 0.08), wood, g).position.z = -0.05; for (const y of [-1, 1]) { const r = mesh(new T.CylinderGeometry(0.035, 0.035, w + 0.22, 12), brass, g); r.rotation.z = Math.PI / 2; r.position.set(0, y * (h / 2 + 0.11), 0.01); }
+    const tilt = TRAY_TILT; g.rotation.x = -Math.PI / 2 + tilt; g.position.copy(this.px(640, 670)).add(V(0, Math.sin(tilt) * h / 2 + 0.06, 0)); g.visible = false; this.s3.add(g);
+    this.tray = { g, face, tex, k: 0 }; return true;
+  }
+  override mgHit(x: number, y: number) {
+    const tr = this.tray; if (!tr || !tr.g.visible) return null; this.ray.setFromCamera(new T.Vector2(x / W * 2 - 1, 1 - y / H * 2), this.cam);
+    const hit = this.ray.intersectObject(tr.face, false)[0]; return hit?.uv ? { u: hit.uv.x, v: 1 - hit.uv.y } : null;
+  }
+  /** Screen-layout point of a spot on the tray (for tests and hints). */
+  mgScreen(u: number, v: number) { const tr = this.tray!, p = tr.face.geometry.parameters as { width: number; height: number }; tr.g.updateMatrixWorld(true); const q = tr.face.localToWorld(V((u - 0.5) * p.width, (0.5 - v) * p.height, 0)).project(this.cam); return { x: (q.x + 1) * W / 2, y: (1 - q.y) * H / 2 }; }
+  private stepTray(t: number, dt: number) {
+    const tr = this.tray; if (!tr) return; const on = !!this.v?.mg && this.v.phase === 'live'; tr.k += ((on ? 1 : 0) - tr.k) * (1 - 0.8 ** dt); if (!on && tr.k < 0.02) tr.k = 0;
+    tr.g.visible = tr.k > 0.01; if (!tr.g.visible) return; tr.tex.needsUpdate = true; const k = still ? Math.min(1, tr.k * 1.2) : back(tr.k); tr.g.scale.setScalar(Math.max(0.001, k)); tr.g.position.y = 0.06 + Math.sin(TRAY_TILT) * tr.face.geometry.parameters.height / 2 + (1 - tr.k) * 0.6 + (still ? 0 : 0.01 * Math.sin(t * 0.003));
   }
   override hit(c: string, k: number) { super.hit(c, k); this.recoil = Math.min(1, k / 16); }
   override fly(slot: number, seat: number, card: Card | null) { const m = new CardMesh(this.cw, this.ch); m.setFace(card); m.target = card ? 1 : 0; this.s3.add(m.g); this.fl.push({ m, a: this.px(this.slotX(slot), ROW), b: this.px(this.seatX(seat), 520, 0.2), t: performance.now() }); this.toss(this.px(this.slotX(slot), ROW), 6, 2.5); }
@@ -188,7 +210,7 @@ export class Scene3D extends Scene {
     this.spot.intensity = 165 * (1 - this.dark * 0.92) * (still ? 1 : 1 + 0.02 * Math.sin(t * 0.011) * Math.sin(t * 0.0037)); this.mood += (Math.min(1, heat / 14) - this.mood) * 0.02; this.spot.color.set('#ffe2ac').lerp(new T.Color('#ff7a5c'), this.mood * 0.6);
     if (v) {
             this.deck.forEach((m, i) => {
-        const s = v.slots[i]; if (!s || s.taken) return; const p = this.pos(i, t), w = this.px(p.x, p.y), mv = Math.abs(p.y - ROW) / 62; m.update(dt); let y = mv * (p.z === 2 ? 0.42 : 0.16) + (live && this.hover === i ? 0.16 : 0); m.g.rotation.y = 0;
+        const s = v.slots[i]; if (!s || s.taken) return; const p = this.pos(i, t), w = this.px(p.x, p.y), mv = Math.abs(p.y - ROW) / 62; m.update(dt); const pu = this.palmU(t, i); m.g.visible = pu < 0.22 || pu >= 0.66; let y = (pu >= 0.66 && pu < 0.86 ? 0.55 * (1 - ease((pu - 0.66) / 0.16)) + 0.06 * Math.sin(Math.min(1, Math.max(0, (pu - 0.8) / 0.06)) * Math.PI) : 0) + mv * (p.z === 2 ? 0.42 : 0.16) + (live && this.hover === i ? 0.16 : 0); m.g.rotation.y = 0;
         if (mv > 0.01) { m.g.rotation.y = (p.z === 2 ? 1 : -1) * mv * 0.22; m.bend.value = mv * 0.35; }
         if (s.face) y += this.lift3(s.face.id, t, i);
         m.g.position.set(w.x, y, w.z);
@@ -206,12 +228,13 @@ export class Scene3D extends Scene {
     const talk = t - this.lineT < 1500 && this.line ? Math.abs(Math.sin(t * 0.02)) : 0; this.mouth.scale.set(1 - talk * 0.2, 1 + talk * 3 + (away ? 1.5 : 0), 1);
     this.look3?.update(t, !!away);
     // his hands
-    const s = this.sw, u = s ? (t - s.t) / s.ms : 2, on = !!s && u < 1, goal = [this.px(400, 212, 0.25), this.px(880, 212, 0.25)]; let curl = [0.5 + 0.1 * Math.sin(t * 0.004), 0.5 + 0.1 * Math.sin(t * 0.004 + 1)], fast = 0.82;
+    const s = this.sw, u = s ? (t - s.t) / s.ms : 2, on = !!s && u < 1, goal = [this.px(400, 212, 0.25), this.px(880, 212, 0.25)]; this.palmFly.g.visible = false; this.palmInfo.u = -1; let fast = 0.82; const curl = [0.5 + 0.1 * Math.sin(t * 0.004), 0.5 + 0.1 * Math.sin(t * 0.004 + 1)];
     goal.forEach((q, i) => { q.y += 0.05 * Math.max(0, Math.sin(t * 0.005 + i * 2)); });
-    if (on && this.moving()) { const a = this.pos(s!.a, t), b = this.pos(s!.b, t), L = a.x < b.x ? [a, b] : [b, a]; const gr = Math.min(1, Math.min(u, 1 - u) / 0.1); L.forEach((p, i) => { goal[i].copy(this.px(p.x, p.y - CH / 2 + 4)); goal[i].y = 0.2 + (1 - gr) * 0.3 + Math.abs(p.y - ROW) / 62 * (p.z === 2 ? 0.42 : 0.16); }); curl = [0.25 + gr * 0.85, 0.25 + gr * 0.85]; fast = 0.3; }
+    if (on && this.moving()) { const a = this.pos(s!.a, t), b = this.pos(s!.b, t), L = a.x < b.x ? [a, b] : [b, a]; const gr = Math.min(1, Math.min(u, 1 - u) / 0.1); L.forEach((p, i) => { goal[i].copy(this.px(p.x, p.y - CH / 2 + 4)); goal[i].y = 0.2 + (1 - gr) * 0.3 + Math.abs(p.y - ROW) / 62 * (p.z === 2 ? 0.42 : 0.16); }); curl[0] = curl[1] = 0.25 + gr * 0.85; fast = 0.3; }
     else if (on && s!.kind === 'sleeve') { const k = this.slK = u < 0.18 ? back(u / 0.18) : u > 0.82 ? ease((1 - u) / 0.18) : 1, a = this.px(this.slotX(s!.a) - CW / 2, ROW), b = this.px(this.slotX(s!.b) + CW / 2, ROW), right = (this.slotX(s!.a) + this.slotX(s!.b)) / 2 > W / 2, h = right ? 1 : 0, w = b.x - a.x + 0.5, end = right ? a.x - 0.35 : b.x + 0.35, st = right ? b.x + 0.35 : a.x - 0.35; this.cloth.scale.set(w, this.ch + 0.75, 1); this.cloth.position.set((a.x + b.x) / 2 + (right ? 1 : -1) * (1 - k) * 2.5, 0, a.z - (1 - k) * 2.6); goal[h].set(st + (end - st) * k, 0.4, a.z - 0.1); curl[h] = 0.35 + 0.15 * Math.sin(t * 0.02); fast = 0.6; }
+    else if (on && s!.kind === 'palm') fast = this.palm(u, goal, curl, t);
     else if (on) { const x = this.slotX(s!.a), k = x > W / 2 ? 1 : 0; goal[k].copy(this.px(x + Math.sin(u * 12) * 8, ROW - 26)); goal[k].y = 0.75 - 0.5 * Math.sin(u * Math.PI); curl[k] = 0.3 + 0.9 * Math.sin(u * Math.PI); fast = 0.6; }
-    else if (away) { goal.forEach((q, i) => { q.y = 1.1 + 0.1 * Math.sin(t * 0.01 + i); q.x *= 0.8; q.z -= 0.3; }); curl = [0.05, 0.05]; }
+    else if (away) { goal.forEach((q, i) => { q.y = 1.1 + 0.1 * Math.sin(t * 0.01 + i); q.x *= 0.8; q.z -= 0.3; }); curl[0] = curl[1] = 0.05; }
     const cov = v?.phase === 'reveal' ? v.slots.flatMap((q, i) => q.covered ? [i] : []) : []; cov.slice(0, 2).forEach((q, n) => { const k = cov.length === 1 ? (this.slotX(q) > W / 2 ? 1 : 0) : n; goal[k].copy(this.px(this.slotX(q), ROW - 12)); goal[k].y = 0.24; curl[k] = 0.05; });
     // his cheating tells. Every one starts the same: a hand lifts and his shoulders roll. Then a real cheat dips into the other cuff
     // (the other wrist turns up to meet it), pauses, and slides low to its target with a card; an itch goes up to his nose instead.
@@ -229,7 +252,7 @@ export class Scene3D extends Scene {
       }
       fast = 0.42;
     }
-    if (v && ['stake', 'intro', 'shop', 'capsule'].includes(v.phase)) { goal[0].set(-0.95 - 0.35 * this.rk, 1.25, -2.9); goal[1].set(0.95 + 0.35 * this.rk, 1.25, -2.9); curl = [0.7 + 0.3 * this.rk, 0.7 + 0.3 * this.rk]; }
+    if (v && ['stake', 'intro', 'shop', 'capsule'].includes(v.phase)) { goal[0].set(-0.95 - 0.35 * this.rk, 1.25, -2.9); goal[1].set(0.95 + 0.35 * this.rk, 1.25, -2.9); curl[0] = curl[1] = 0.7 + 0.3 * this.rk; }
     if (this.recoil > 0.3) goal.forEach(q => { q.y = 0.1; q.z += 1.2; });
     this.cloth.visible = !!on && s!.kind === 'sleeve';
     this.deal.forEach((h, i) => { h.at.lerp(goal[i], 1 - fast ** dt); h.curl += (curl[i] - h.curl) * 0.25; h.yaw = Math.PI + (i ? -0.15 : 0.15) - h.at.x * 0.05; const k = this.body.scale.x; h.pose(this.body.position.clone().add(V((i ? 1.45 : -1.45) * k, -1.4 * k, 0.15)), V((i ? 1 : -1) * 0.75, 0.2, 0)); });
@@ -244,10 +267,32 @@ export class Scene3D extends Scene {
     const from = hp.clone().add(V(0, 0.35, 0.7)), to = this.look.clone(), wide = live && g!.to < 0 ? 3.6 : 1.1; bone(this.coneMesh, to, from); const len = this.coneMesh.scale.y; this.coneMesh.scale.set(wide, len, wide * (g?.to === -1 ? 0.35 : 1)); this.gazeL.position.copy(from); this.gazeL.target.position.copy(to); this.gazeL.color.copy(cu.c.value); this.gazeL.intensity = beam * 30; this.gazeL.angle = Math.min(0.7, Math.atan(wide / len));
     this.smoke.forEach((m, i) => { m.position.x += d * (0.12 + i * 0.008); if (m.position.x > 9) m.position.x = -9; m.material.rotation = t * 0.00004 * (i % 2 ? 1 : -1); m.material.opacity = 0.05 + this.mood * 0.05; }); this.dust.rotation.y = Math.sin(t * 0.00005) * 0.3; this.dust.position.y = Math.sin(t * 0.0002) * 0.2;
     this.props.frame(t, d, v?.phase === 'capsule'); if (this.props.flicker) this.spot.intensity *= 1 - this.props.flicker; if (this.props.alarm) this.spot.color.lerp(new T.Color('#ff2030'), this.props.alarm * 0.7);
-    this.riffle(t, dt); this.stepChips(d);
+    this.riffle(t, dt); this.stepChips(d); this.stepTray(t, dt);
   }
   /** 3D hop for a counted card: up fast, a little tilt toward the camera, then a gentle hover. */
   private lift3(id: number, t: number, i: number) { const a = this.beatAge(id); if (a < 0) return 0; const u = a / 520; return (u < 0.35 ? back(u / 0.35) * 0.75 : 0.14 + 0.61 * (1 - ease((u - 0.35) / 0.65))) + (still ? 0 : 0.03 * Math.sin(t * 0.004 + i)); }
+  /** How far through a palm the card at slot i is (0..1), or -1. */
+  private palmU(t: number, i: number) { const s = this.sw; if (!s || s.kind !== 'palm' || s.a !== i) return -1; const u = (t - s.t) / s.ms; return u >= 0 && u < 1 ? u : -1; }
+  /** A palm, as only its witness sees it: his hand lies flat on the card, the card slides under his palm, the hand closes round it
+   *  and carries it up into his cuff while the other hand drops a low card in its place. A plain touch never hides or moves a card. */
+  private palm(u: number, goal: T.Vector3[], curl: number[], t: number) {
+    const s = this.sw!, x = this.slotX(s.a), k = x > W / 2 ? 1 : 0, o = 1 - k, S = this.px(x, ROW), cuff = this.px(W / 2 + (k ? 175 : -175), 168, 1.25), f = this.palmFly, h = this.deal[k];
+    const over = S.clone().add(V(0, 0.22, -0.5));
+    if (u < 0.22) { const q = ease(u / 0.22); goal[k].copy(over).add(V(0, 0.35 * (1 - q), 0)); curl[k] = 0.1; }
+    else if (u < 0.55) { goal[k].copy(over); goal[k].x += 0.04 * Math.sin(t * 0.02); curl[k] = u < 0.38 ? 0.1 : 0.1 + 1.05 * ease((u - 0.38) / 0.12); }
+    else { const q = ease((u - 0.55) / 0.27); goal[k].copy(over.clone().lerp(cuff, q)); goal[k].y += 0.25 * Math.sin(q * Math.PI); curl[k] = 1.15; }
+    if (u > 0.6) { const q = Math.min(1, (u - 0.6) / 0.22); goal[o].copy(this.px(x + (k ? -40 : 40), ROW - 10, 0.75 - 0.4 * ease(q))); curl[o] = 0.6; if (u > 0.82) goal[o].y += 0.3 * ease((u - 0.82) / 0.18); }
+    const hand = h.root.position, under = hand.clone().add(V(0, -0.12, 0.12));
+    if (u >= 0.22 && u < 0.82) {
+      f.g.visible = true; f.update(1); let p: T.Vector3, sc: number;
+      if (u < 0.4) { const q = ease((u - 0.22) / 0.18); p = S.clone().lerp(under, q); sc = 1 - 0.25 * q; f.bend.value = 0.25 * q; }
+      else if (u < 0.55) { const q = ease((u - 0.4) / 0.15); p = under; sc = 0.75 - 0.15 * q; f.bend.value = 0.25 + 0.3 * q; }
+      else { const q = ease((u - 0.7) / 0.12); p = under.clone().lerp(cuff, q); sc = 0.6 * (1 - q); }
+      f.g.position.copy(p); f.g.rotation.set(0, h.yaw + Math.PI, 0); f.g.scale.setScalar(Math.max(0.001, sc));
+    }
+    const fp = f.g.position, sp = S; Object.assign(this.palmInfo, { u, fly: f.g.visible, fx: fp.x, fy: fp.y, fz: fp.z, slot: !(u >= 0.22 && u < 0.66), sx: sp.x, sz: sp.z, curl: h.curl, hx: hand.x, hy: hand.y, hz: hand.z });
+    return 0.55;
+  }
   private rk = 0;
   /** Idle flourish: split, riffle, bridge, square. */
   private riffle(t: number, dt: number) {
@@ -271,7 +316,7 @@ export class Scene3D extends Scene {
     if (v.sleeve.length) { text(c, 'up his sleeve', 1180, ROW - 78, 15, '#ffc94a'); v.sleeve.forEach((q, k) => c.drawImage(art(q), 1180 - CW / 2 + k * 14, ROW - CH / 2 + k * 10, CW, CH)); }
     const s = this.sw; if (s?.kind === 'sleeve' && t - s.t < s.ms) text(c, `his sleeve hides ${s.a + 1} and ${s.b + 1}`, (this.slotX(s.a) + this.slotX(s.b)) / 2, ROW + CH / 2 + 18, 18, '#ffc94a');
     if (v.phase === 'live' && v.gaze.kind === 'away') { c.fillStyle = '#45e0c8'; c.fillRect(W / 2 - 150, 187, 300 * Math.min(1, v.away / 4500), 5); }
-    if (v.phase === 'showdown' && tl && this.cnt) { const age = (side: 0 | 1) => { const b = this.cnt!.beats.find(q => q.side === side && q.kind === 'bonus'); return b && b.at <= this.cnt!.t ? this.cnt!.t - b.at : -1; }; const ha = age(1), ca = age(0); if (v.house && ha >= 0) text(c, v.house.hand, W / 2, 150, 30 * back(ha / 400), '#ffc94a'); if (v.crew && ca >= 0) text(c, v.crew.hand, W / 2, 452, 30 * back(ca / 400), '#7cf0dc'); }
+    if (v.phase === 'showdown' && tl && this.cnt) { const age = (side: 0 | 1) => { const b = this.cnt!.beats.find(q => q.side === side && q.kind === 'bonus'); return b && b.at <= this.cnt!.t ? this.cnt!.t - b.at : -1; }; const ha = age(1), ca = age(0); if (v.house && ha >= 0) text(c, v.house.hand, 1110, 424, 28 * back(ha / 400), '#ffc94a'); if (v.crew && ca >= 0) text(c, v.crew.hand, 170, 424, 28 * back(ca / 400), '#7cf0dc'); }
   }
   private rings(c: CanvasRenderingContext2D) { this.v!.seats.forEach((s, i) => { if (!s.reach) return; const sp = this.spotAt(s.reach.slot), x = sp.x, ROW_ = sp.y, rad = s.reach.slot >= BOARD ? 0.65 : 1; c.lineWidth = 5; c.strokeStyle = SEAT[i]; c.beginPath(); c.arc(x, ROW_, 72 * rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.reach.p); c.stroke(); if (s.reach.exposed > 0.02) { c.strokeStyle = '#ff3b50'; c.beginPath(); c.arc(x, ROW_, 80 * rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.reach.exposed)); c.stroke(); if (i === this.v!.you) text(c, s.reach.exposed > 0.5 ? 'Let go' : 'He sees you', x, ROW_ + CH / 2 + 34, 18 + s.reach.exposed * 6, '#ff8a98'); } }); }
 }

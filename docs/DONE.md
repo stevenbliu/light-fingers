@@ -2,6 +2,11 @@
 
 One line per finished item, newest first. Details are in docs/DESIGN.md and the code.
 
+- 2026-12-02 · B7 minigames on a felt tray in the 3D scene (`test:ui -- minigame`)
+- 2026-12-02 · B2 real palm: hand flattens, card slides into the cuff, a low card dropped in its place (`test:ui -- palm`)
+- 2026-12-02 · D2 vice scenes replay when they take effect, seen by every page (`test:ui -- vices`)
+- 2026-12-02 · B3 showdown counts card by card; Space speeds it x4, again skips (`test:ui -- showdown`)
+- 2026-12-02 · C3 multi-tab test with lag (`node test/multi.mjs --lag 150`): 3 tabs pass at 150 ms; catch needs ~345 ms of tell left
 - 2026-12-02 · C2 Cloudflare adapter (cloudflare/, not deployed): Worker + one Durable Object per table, 50 ms tick only while playing; `npm run test:cf` runs the net checks against a faked DO runtime
 - 2026-12-02 · B8 settings: Picture (Auto/High/Medium/Low), Motion (System/Calm/Full), 2 or 4 colour suits; the Missed it banner now shows with reduced motion
 - 2026-12-02 · E14 renderer comparison (public/compare.html): flat 2D option next to the 3D scene; kept 3D

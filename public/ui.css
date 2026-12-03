@@ -59,3 +59,4 @@ body.still #missed.on{animation:missfade 2.2s forwards!important;transform:trans
 .suits i{font-style:normal;color:#1b2a23}.suits .s1,.suits .s2{color:#c0283f}.suits.four .s2{color:#1f4fb5}.suits.four .s3{color:#1d7a3a}
 
 .sum .pop{animation:stamp .42s cubic-bezier(.3,1.6,.5,1)}@keyframes stamp{0%{transform:scale(2.4) rotate(-8deg);opacity:0}60%{opacity:1}100%{transform:none}}body.still .sum .pop{animation:none}
+#mg.inscene{display:none!important}

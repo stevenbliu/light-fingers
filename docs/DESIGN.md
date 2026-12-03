@@ -79,6 +79,11 @@ JSON over `/ws`. Client: `join{room?,name,token?}` `start` `again` `act{a}` `say
 Server: `welcome{seat,room,token}` `roster{host,players}` `v{v}` (that seat's View, 10 Hz and on change) `say{seat,i}` `err{code,msg}`.
 Rooms: 4 letters, up to 4 humans, bots fill to 3. Disconnect: a bot takes over, the seat is held 120 s for its token.
 
+## Showdown, minigames, lag
+The showdown count takes about 8 s: crew cards one by one, hand bonus, multiplier, then the House, then the verdict. Space speeds it x4, a second press skips; once counted Space means ready.
+Minigames draw on a felt tray in front of your seat (the 2D fallback keeps the panel).
+Lag (test/multi.mjs, 3 tabs, game at 3x): at 150 ms ±50 a catch must be sent with about 345 ms of tell left (908 ms reaction on a 1300 ms tell), against 22 ms at 0 ms.
+
 ## Settings and performance
 A settings button (top right) holds Picture (Auto, High, Medium, Low), Motion (System, Calm, Full) and Suits (2 or 4 colours), saved per browser.
 Quality levels: 0 full, 1 no bloom, 2 no shadows, 3 also 60% resolution; Auto starts at 0 and steps down when frames run slow.
@@ -88,5 +93,6 @@ Calm motion switches off shake, sway, bursts and CSS animation, except a plain f
 ## Tests
 - `npm test`: test/sim.mjs (bot runs, scoring, hidden information, catching, chaos fuzz) and test/net.mjs (server and protocol).
 - `npm run test:ui -- [cheat|prefs|runs N] [--shots]`: the real page in headless Chrome with the server in-process at 1-8x speed; scripted moments (each cheat kind, catch, wrong call, settings) and full bot-played runs.
+- `node test/multi.mjs [players] [--lag ms] [--jitter ms]`: several tabs at one table, bots driving each tab, server-side lag (8-10 min).
 - Balance (bots only): `node test/balance.mjs n 60 3,4`, `node test/balance.mjs pow 40 <ids>`, `node test/bossclear.mjs 40`.
 - `npm run demo:record` re-records the round used by public/compare.html.

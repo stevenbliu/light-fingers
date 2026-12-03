@@ -8,10 +8,7 @@ export class MiniGame {
   g: MgView | null = null;
   constructor(public cv: HTMLCanvasElement, private send: (i: number, x: number) => void) {
     cv.width = MW * 2; cv.height = MH * 2; this.c = cv.getContext('2d')!;
-    cv.addEventListener('pointerdown', e => {
-      const g = this.g; if (!g) return; e.preventDefault(); const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MW, y = (e.clientY - r.top) / r.height * MH;
-      if (g.kind === 'pop') { const s = g.steps[g.i]; this.input(Math.hypot(x - s.p * MW, y - s.q * MH) <= s.w + 5 ? 1 : 0); } else this.press();
-    });
+    cv.addEventListener('pointerdown', e => { if (!this.g) return; e.preventDefault(); const r = cv.getBoundingClientRect(); this.tap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); });
     addEventListener('keydown', e => {
       const g = this.g; if (!g || e.repeat) return;
       const a = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key);
@@ -24,13 +21,19 @@ export class MiniGame {
     if (g.id !== this.id) { this.id = g.id; this.t0 = now; this.i = -1; this.sentStep = -1; this.marks = []; }
     if (g.i !== this.i) { this.i = g.i; this.stepT = now; }
   }
+  /** A press at (u, v) on the game (0..1 across and down), from the panel or from the tray in the 3D scene; null off the tray. */
+  tap(u: number | null, v: number | null) {
+    const g = this.g; if (!g) return false;
+    if (g.kind === 'pop') { if (u === null || v === null) return false; const s = g.steps[g.i]; this.input(Math.hypot(u * MW - s.p * MW, v * MH - s.q * MH) <= s.w + 5 ? 1 : 0); } else if (g.kind !== 'arrows') this.press(); else return false;
+    return true;
+  }
   step(ok: boolean) { this.marks.push({ i: this.i, ok, t: performance.now() }); this.flash = 1; this.good = ok; ok ? sfx.ping() : sfx.noped(); }
   private needle(t: number) { const s = this.g!.steps[this.g!.i], u = ((t - this.t0) / s.q) % 2; return u < 1 ? u : 2 - u; }
   private press() { const t = performance.now(); this.input(this.g!.kind === 'needle' ? this.needle(t) : t - this.t0); }
   private input(x: number) { const g = this.g!; if (this.sentStep >= g.i) return; this.sentStep = g.i; this.send(g.i, x); }
   frame(t: number) {
     const g = this.g; if (!g) return; const c = this.c; c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, MW, MH);
-    c.fillStyle = 'rgba(10,22,18,.96)'; c.beginPath(); c.roundRect(1, 1, MW - 2, MH - 2, 12); c.fill(); this.flash *= 0.9; c.strokeStyle = this.flash > 0.1 ? (this.good ? '#45e0c8' : '#ff5d6c') : '#7fb59c'; c.lineWidth = 1.5 + this.flash * 4; c.stroke();
+    c.fillStyle = '#0e3b2d'; c.beginPath(); c.roundRect(1, 1, MW - 2, MH - 2, 12); c.fill(); c.save(); c.clip(); c.strokeStyle = 'rgba(232,200,120,.13)'; c.lineWidth = 1; for (let k = -6; k < 40; k++) { c.beginPath(); c.moveTo(k * 18, 0); c.lineTo(k * 18 - 60, MH); c.stroke(); } c.restore(); c.beginPath(); c.roundRect(1, 1, MW - 2, MH - 2, 12); this.flash *= 0.9; c.strokeStyle = this.flash > 0.1 ? (this.good ? '#45e0c8' : '#ff5d6c') : '#7fb59c'; c.lineWidth = 1.5 + this.flash * 4; c.stroke();
     const tx = (s: string, x: number, y: number, z: number, col: string, al: CanvasTextAlign = 'left') => { c.font = `600 ${z}px Georgia, serif`; c.textAlign = al; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y); };
     if (g.kind !== 'pop' || g.i === 0) { tx(trick(g.trick).name, 16, 18, 15, '#ffc94a'); tx(HELP[g.kind], MW - 16, 18, 14, '#b9d4c6', 'right'); }
     const el = t - this.t0, st = g.steps[g.i]; if (!st) return;

@@ -31,6 +31,7 @@ const act = (a: Action) => tx({ t: 'act', a });
 const TEST = new URLSearchParams(location.search).has('test'), tlog: Ev[] = [], tells: NonNullable<View['tell']>[] = [], beats: { kind: string; side: number; id: number; t: number }[] = [], tst = { autoCatch: false };
 if (TEST) Object.assign(window, { __lf: { scene, view: () => v, ev: tlog, tells, beats, opts: tst, act, seat: () => seat, flags: () => (scene as unknown as { flags: unknown[] }).flags } });
 const mg = new MiniGame($<HTMLCanvasElement>('#mg'), (i, x) => act({ t: 'mg', i, x }));
+if (scene.mgAttach(mg.cv)) mg.cv.classList.add('inscene'); // the 3D scene draws it on a tray on the felt; taps arrive through the stage canvas
 const loop = (t: number) => { scene.frame(t); mg.frame(t); tickHud(); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 function connect(join: object) {
   const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -105,7 +106,7 @@ function event(e: Ev, n: View) {
   if (e.t === 'squawk') { sfx.secret(); scene.bubble(e.seat, e.v! < 0 ? 'Squawk! Junk there!' : 'Squawk! ' + SUITS[e.v!] + ' there!', true); }
   if (e.t === 'peel') { sfx.caught(); scene.bubble(e.seat, 'The mustache fell off', false); }
   if (e.t === 'stumble') scene.bubble(e.seat, 'Oops, wrong card', false);
-  if (e.t === 'order' && e.seat !== n.you) toast(`${name(e.seat)} ordered ${e.s}`);
+  if (e.t === 'order') sfx.pull(0); // the drink itself plays at their seat (scene3d)
   if (e.t === 'deterred') scene.say('...');
   if (e.t === 'steal') { const c = n.seats[e.seat].stolen.at(-1) ?? null; scene.fly(e.slot!, e.seat, c); sfx.steal(); scene.say(pick(LINES.steal)); if (c) scene.bubble(e.seat, c.fx === 'curse' ? `Cursed ${cname(c)}` : `Got the ${cname(c)}`, c.fx !== 'curse'); }
   if (e.t === 'fumble') { sfx.noped(); scene.bubble(e.seat, e.ok ? 'It is nailed down' : 'Fumbled, wrong suit', false); if (e.seat === n.you) toast(e.ok ? 'That suit is nailed down. Heat rises.' : 'That card is not your suit. Heat rises.'); }
@@ -162,7 +163,7 @@ let tipT = 0, tipK = '';
 cv.addEventListener('pointerleave', () => { clearTimeout(tipT); tipK = ''; hide(); });
 cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H, t = ui.canvasTip(x, y, i => scene.seatX(i), (a, b) => scene.slotAt(a, b)); if ((t?.[0] ?? '') !== tipK) { clearTimeout(tipT); tipK = t?.[0] ?? ''; hide(); if (t) tipT = window.setTimeout(() => showAt(t[1], t[2], t[0]), 260); }
   scene.hover = at(e); cv.style.cursor = scene.hover !== -1 && v?.phase === 'live' ? 'grab' : ''; });
-cv.addEventListener('pointerdown', e => { unlock(); if (v?.phase === 'showdown' && scene.hurry()) return; if (e.button === 0) { const r = cv.getBoundingClientRect(), k = scene.handAt((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); if (k >= 0 && v && ['reveal', 'shuffle', 'live'].includes(v.phase)) { act({ t: 'play', i: k }); sfx.click(); return; } const s = at(e); if (s < 0) { menu(-1); if (scene.armed && s === -1) { scene.armed = false; hud(); } } try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } holdStart(s); } });
+cv.addEventListener('pointerdown', e => { unlock(); if (v?.phase === 'showdown' && scene.hurry()) return; if (v?.mg && mg.cv.classList.contains('inscene')) { const r = cv.getBoundingClientRect(), q = scene.mgHit((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); mg.tap(q?.u ?? null, q?.v ?? null); return; } if (e.button === 0) { const r = cv.getBoundingClientRect(), k = scene.handAt((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); if (k >= 0 && v && ['reveal', 'shuffle', 'live'].includes(v.phase)) { act({ t: 'play', i: k }); sfx.click(); return; } const s = at(e); if (s < 0) { menu(-1); if (scene.armed && s === -1) { scene.armed = false; hud(); } } try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } holdStart(s); } });
 cv.addEventListener('pointerup', () => holdEnd(true)); cv.addEventListener('pointercancel', () => holdEnd(false)); cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => holdEnd(false));
 addEventListener('keydown', e => { if (e.repeat || !v || !playing || v.mg || (e.target as HTMLElement).tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toUpperCase(); if (/^[1-9]$/.test(k)) holdStart(+k - 1); const i = 'QWERT'.indexOf(k); if (i >= 0 && v.tricks[i]) useTrick(i); if (k === 'C') act({ t: 'trick', i: -1 }); if (k === 'F') act({ t: 'watch' }); if (k === 'V') act({ t: 'puff' }); if (k === ' ') { e.preventDefault(); if (v.phase === 'showdown') { if (!scene.hurry() && !v.seats[v.you].ready) act({ t: 'ready' }); } else act({ t: 'catch' }); } if (k === 'P') { const me = v.seats[v.you]; act({ t: 'play', i: (me.play + 1) % Math.max(1, me.hand.length) }); } });
