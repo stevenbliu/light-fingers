@@ -1,0 +1,11 @@
+// Light Fingers on Cloudflare Workers + Durable Objects. Not deployed. No account id on purpose.
+{
+  "name": "light-fingers",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  // public/ is served as static assets; /ws has no file there, so it reaches the Worker.
+  "assets": { "directory": "../public", "binding": "ASSETS", "not_found_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }],
+  "observability": { "enabled": true }
+}

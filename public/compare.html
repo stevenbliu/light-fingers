@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Light Fingers · renderer comparison</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #0b0910; color: #f4ecdf; font: 15px system-ui, sans-serif; overflow: hidden; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; flex-wrap: wrap; }
+  h1 { font: 700 18px Georgia, serif; margin: 0 12px 0 0; }
+  button { background: #231c2e; color: inherit; border: 1px solid #4a3c5c; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #2f2540; } button.on { border-color: #ffc94a; color: #ffc94a; }
+  #marks { display: flex; gap: 6px; flex-wrap: wrap; } #seek { flex: 1; min-width: 200px; accent-color: #ffc94a; } #now { min-width: 260px; opacity: .8; font-variant-numeric: tabular-nums; }
+  main { display: flex; gap: 16px; padding: 0 16px; }
+  figure { margin: 0; } figcaption { padding: 6px 2px; font-weight: 600; } figcaption span { font-weight: 400; opacity: .65; }
+  .frame { position: relative; overflow: hidden; border-radius: 10px; background: #000; }
+  .stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+</style>
+<header>
+  <h1>Renderer comparison</h1>
+  <button id="play">Pause</button>
+  <button data-speed="0.25">¼×</button><button data-speed="0.5">½×</button><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button>
+  <input id="seek" type="range" min="0" max="0" value="0">
+  <span id="now"></span>
+  <div id="marks"></div>
+</header>
+<main>
+  <figure><figcaption>Now: 3D scene <span>(Three.js, procedural hands)</span></figcaption><div class="frame"><div class="stage" id="a"></div></div></figure>
+  <figure><figcaption>Option 2: flat 2D <span>(IK rig + springs + tweens + felt shader)</span></figcaption><div class="frame"><div class="stage" id="b"></div></div></figure>
+</main>
+<script src="compare.js"></script>
+</html>

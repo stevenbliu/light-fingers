@@ -1,0 +1,7 @@
+node_modules/
+server/gen/
+public/app.js*
+public/stage.js*
+test/ui-out/
+public/compare.js*
+*.log

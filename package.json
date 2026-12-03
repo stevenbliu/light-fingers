@@ -1,0 +1,28 @@
+{
+  "name": "light-fingers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:engine": "esbuild engine/game.ts engine/bot.ts --bundle --outdir=server/gen --out-extension:.js=.mjs --format=esm --target=es2022",
+    "build:client": "esbuild client/main.ts --bundle --minify --sourcemap --target=es2022 --outfile=public/app.js",
+    "build:compare": "esbuild client/compare.ts --bundle --minify --sourcemap --target=es2022 --outfile=public/compare.js",
+    "build": "npm run build:engine && npm run build:client && npm run build:compare",
+    "demo:record": "node test/record-demo.mjs",
+    "typecheck": "tsc --noEmit",
+    "start": "node server/server.mjs",
+    "sim": "node test/sim.mjs",
+    "test": "node test/sim.mjs && node test/net.mjs",
+    "test:ui": "node test/ui.mjs",
+    "test:cf": "node cloudflare/test.mjs",
+    "check": "npm run build && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2"
+  }
+}

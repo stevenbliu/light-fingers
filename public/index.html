@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Light Fingers</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <section id="title" class="panel">
+    <h1>Light Fingers</h1>
+    <p>Rob the dealer. Together.</p>
+    <label>Your name <input id="name" maxlength="14" autocomplete="off"></label>
+    <div class="row"><button id="create" class="primary">Open a table</button></div>
+    <div class="row"><label>Table code <input id="code" maxlength="4" autocomplete="off"></label><button id="joinb">Join</button></div>
+    <p id="jerr" role="alert"></p>
+  </section>
+  <section id="lobby" class="panel" hidden>
+    <h2>Table <span id="rcode"></span></h2>
+    <ul id="plist"></ul><div id="how"></div>
+    <div class="row"><button id="deal" class="primary">Deal</button><button id="copy">Copy invite link</button></div><button id="lobbyhelp">How to play</button><p id="waith" class="fine">Waiting for the host</p>
+  </section>
+  <div id="hud" hidden>
+    <div id="left">
+      <div id="dial" data-tip="c:score"><svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="42"/><circle id="ringfill" cx="52" cy="52" r="42"/></svg><div id="dialn"><span id="bank"></span><span id="goal"></span></div></div>
+      <div id="stake" data-tip="c:chips"><b>0</b></div><div id="buzz"></div><div id="heat" data-tip="c:heat"><b>0</b><span class="track hot"><div id="heatbar"></div></span></div>
+    </div>
+    <div id="right"><div id="topbtns"><button id="help"></button><button id="mute"></button></div><div id="level" data-tip="c:level"></div><div id="round" data-tip="c:rounds"></div><div id="boss" hidden></div><div id="markerp" data-tip="c:marker" hidden></div></div>
+    <div id="totals" data-tip="c:totals" hidden><div id="tugrow"><b id="ctot" class="good"></b><div id="tug"><div id="tugc"></div></div><b id="htot" class="bad"></b></div><div id="sums"><span class="sum" id="csum" data-tip="c:crew"></span><span class="sum" id="hsum" data-tip="c:house"></span></div><div id="gap" hidden></div></div>
+    <div id="statusrow"><div id="status" class="pill" data-tip="c:gaze" hidden></div><div class="track" data-tip="c:timer"><div id="timer"></div></div></div>
+    <div id="says" hidden></div><div id="marks" hidden></div>
+    <div id="powers"></div><div id="tray"></div><canvas id="mg" hidden></canvas><div id="smoke" hidden></div><div id="missed" role="alert"></div><button id="ready" hidden></button>
+    <section id="modal" class="panel" hidden></section>
+  </div>
+  <div id="toast" role="status"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
