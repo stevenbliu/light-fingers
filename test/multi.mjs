@@ -7,6 +7,8 @@
 // --lag holds every websocket message (both ways) on the server for lag +- jitter ms (jitter defaults to lag / 3).
 // The catch probe (a second table at 1x) times how late after a tell shows on the page a catch can be sent and still count.
 import { spawn } from 'node:child_process';
+// LF_GL=cpu forces software GL (SwiftShader); default uses the real GPU through ANGLE/D3D11.
+const GL_FLAGS = process.env.LF_GL === 'cpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +36,7 @@ function chromePath() {
 }
 async function launch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-multi-'));
-  const proc = spawn(chromePath(), ['--headless', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(chromePath(), ['--headless', '--remote-debugging-port=0', '--user-data-dir=' + dir, ...GL_FLAGS, '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
   let port;
   for (let i = 0; i < 100 && !port; i++) { await sleep(100); try { port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
   if (!port) throw Error('Chrome did not start');

@@ -12,6 +12,8 @@
 //   node test/ui.mjs prefs           settings panel, calm motion banner, quality levels and their frame rate in software rendering
 //   add --shots to save screenshots to test/ui-out/
 import { spawn } from 'node:child_process';
+// LF_GL=cpu forces software GL (SwiftShader); default uses the real GPU through ANGLE/D3D11.
+const GL_FLAGS = process.env.LF_GL === 'cpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,7 +41,7 @@ function chromePath() {
 
 async function launch() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lf-ui-'));
-  const proc = spawn(chromePath(), ['--headless', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(chromePath(), ['--headless', '--remote-debugging-port=0', '--user-data-dir=' + dir, ...GL_FLAGS, '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
   let port;
   for (let i = 0; i < 100 && !port; i++) { await sleep(100); try { port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* not yet */ } }
   if (!port) throw Error('Chrome did not start');
@@ -140,7 +142,9 @@ async function prefs(browser, base, srv) {
     fps[q] = await p.eval("(() => { const sc = __lf.scene, gl = sc.gl.getContext(); for (let i = 0; i < 12; i++) { sc.frame(performance.now()); gl.finish(); } const ms = []; for (let i = 0; i < 25; i++) { const t = performance.now(); sc.frame(t); gl.finish(); ms.push(performance.now() - t); } ms.sort((x, y) => x - y); return Math.round(ms[12]); })()");
   }
   ok(!p.errors.length, 'prefs: page errors: ' + p.errors.slice(0, 3).join(' | '));
-  console.log(`  settings panel ok, calm banner opacity ${op}, median ms per frame in software GL (a weak GPU): high ${fps.high}, medium ${fps.medium}, low ${fps.low}`);
+  const gpu = await p.eval("(() => { const gl = __lf.scene.gl.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()");
+  console.log(`  renderer: ${gpu}`);
+  console.log(`  settings panel ok, calm banner opacity ${op}, median ms per frame: high ${fps.high}, medium ${fps.medium}, low ${fps.low}`);
   await p.close();
 }
 

@@ -87,7 +87,7 @@ Lag (test/multi.mjs, 3 tabs, game at 3x): at 150 ms ±50 a catch must be sent wi
 ## Settings and performance
 A settings button (top right) holds Picture (Auto, High, Medium, Low), Motion (System, Calm, Full) and Suits (2 or 4 colours), saved per browser.
 Quality levels: 0 full, 1 no bloom, 2 no shadows, 3 also 60% resolution; Auto starts at 0 and steps down when frames run slow.
-Frame cost in software GL (a stand-in for a weak GPU): High 9-17 ms, Medium and Low 4-12 ms; bloom is the big cost.
+Frame cost in software GL (a stand-in for a weak GPU): High 9-17 ms, Medium and Low 4-12 ms; bloom is the big cost. On the RTX 2070 (default for tests) every level is about 3 ms. Tests use the GPU by default; `LF_GL=cpu` measures the weak-GPU case.
 Calm motion switches off shake, sway, bursts and CSS animation, except a plain fade for the Missed it banner.
 
 ## Tests

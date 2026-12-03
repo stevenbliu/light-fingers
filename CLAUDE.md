@@ -19,6 +19,7 @@ Co-op browser poker heist: the crew tracks the Croupier's cards through a shuffl
 
 ## Gotchas
 - npm needs `--` before test args.
+- Headless tests use the real GPU (ANGLE D3D11, about 3.5x faster); `LF_GL=cpu` forces software GL for the weak-GPU frame budget.
 - Headless tabs need `Page.bringToFront` + focus emulation or they draw no frames.
 - The `?test` hook `window.__lf` holds the Three.js scene: never return it through `Runtime.evaluate` (return plain values).
 - Rounds are won on poker strength; points only count toward the level target. Measure bosses by level clears (test/bossclear.mjs), not round wins.
@@ -26,4 +27,4 @@ Co-op browser poker heist: the crew tracks the Croupier's cards through a shuffl
 
 ## Targets
 - Skilled 3-bot crew wins 25-35% of runs; every boss level is harder than a plain one.
-- High quality under 16 ms a frame in software GL (`npm run test:ui -- prefs`).
+- High quality under 16 ms a frame in software GL (`LF_GL=cpu npm run test:ui -- prefs`).

@@ -8,14 +8,16 @@ Rules, measurements and decisions live in docs/DESIGN.md, not here.
 
 | # | Task | Done when |
 |---|---|---|
-| 1 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
-| 2 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
-| 3 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
-| 4 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
-| 5 | **Hands private or shared?** engine/game.ts:529 sends every hand to every seat (bots and test/net.mjs use them) | decision made, engine and tests match it (needs you) |
-| 6 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
+| 1 | **Tutorial**: a guided practice round that teaches by doing: track, mark, distract, swap, catch, watch, showdown | a new player finishes it alone; test:ui plays it through |
+| 2 | **Flaky: itch called** in `test:ui all` (passed 2/2 in `cheat` alone) | 5 full runs with no miss |
+| 3 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
+| 4 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
+| 5 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
+| 6 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
+| 7 | **Hands private or shared?** engine/game.ts:529 sends every hand to every seat (bots and test/net.mjs use them) | decision made, engine and tests match it (needs you) |
+| 8 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
 
-Rapier (4) needs a new npm package: ask first.
+Rapier (6) needs a new npm package: ask first.
 
 Blocked: the :8090 server (started by another session) runs the old engine; restart it, or use :8092 (`light-fingers-test`). Needs you or that session.
 
@@ -28,7 +30,7 @@ Blocked: the :8090 server (started by another session) runs the old engine; rest
 | **Bots** | bots play like decent people, not perfect ones (they catch about 80% of cheats now, far above people) | balance probes, playtests |
 | **Feel** | key moments have anticipation, impact and sound: swaps, cheats, catches, showdown | look at it, playtests |
 | **Less text** | icons and popovers over words; nothing needs reading mid-round | look at it, playtests |
-| **Performance** | High stays under 16 ms a frame in software GL; Auto steps down on slow machines | `npm run test:ui -- prefs` |
+| **Performance** | High stays under 16 ms a frame in software GL; Auto steps down on slow machines | `LF_GL=cpu npm run test:ui -- prefs` |
 | **Accessibility** | calm motion, four-colour suits, keyboard for every action, nothing told by colour alone | `npm run test:ui -- prefs`, look at it |
 | **Tests** | every new feature gets a scripted moment in test/ui.mjs or a check in test/sim.mjs | `npm test`, `npm run test:ui` |
 
