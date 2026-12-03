@@ -9,7 +9,7 @@ Co-op browser poker heist: the crew tracks the Croupier's cards through a shuffl
 - engine/ deterministic TypeScript (50 ms ticks, seeded). Clients and bots only see `view(seat)`; never leak another seat's secrets.
 - server/ Node `ws` host (server.mjs, room.mjs; options `speed`, `autoplay` for tests). server/gen/ is built output.
 - client/ Three.js 3D stage (scene3d.ts) over a 2D overlay (scene.ts), HUD (hud.ts), glue (main.ts), settings (settings.ts, prefs.ts). The 3D look is chosen; public/compare.html is a kept 2D comparison.
-- cloudflare/ adapter (never deploy).
+- cloudflare/ Workers + Durable Objects host, live at https://light-fingers.stevenbliu.workers.dev, deployed on the free plan with `npm run deploy` (user-approved 2026-12-02); repo github.com/stevenbliu/light-fingers is public.
 
 ## Commands
 - Build: `npm run build`; typecheck: `npx tsc --noEmit`.

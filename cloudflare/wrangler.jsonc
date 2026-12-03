@@ -1,8 +1,11 @@
-// Light Fingers on Cloudflare Workers + Durable Objects. Not deployed. No account id on purpose.
+// Light Fingers on Cloudflare Workers + Durable Objects (free plan: SQLite-backed Durable Objects). No account id on purpose:
+// wrangler uses the logged-in account. Deploy: `npm run deploy` (builds first, see "build").
 {
   "name": "light-fingers",
   "main": "worker.mjs",
   "compatibility_date": "2026-11-01",
+  // engine (server/gen) and client (public/app.js) are build output, not in git: build before every deploy
+  "build": { "command": "npm run build" }, // runs from where wrangler is started: the repo root
   // public/ is served as static assets; /ws has no file there, so it reaches the Worker.
   "assets": { "directory": "../public", "binding": "ASSETS", "not_found_handling": "none" },
   "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
