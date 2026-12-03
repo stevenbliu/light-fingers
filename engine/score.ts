@@ -2,6 +2,8 @@ import type { Card, Score } from './types.ts';
 // Poker decides who wins (best five, kickers count, ties to the House). Points: (hand chips + ranks of the five) x hand mult.
 export const HANDS = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
 export const CHIPS = [5, 10, 20, 30, 30, 35, 40, 60, 100], MULT = [1, 2, 2, 3, 4, 4, 4, 7, 8];
+/** Hold'em crew combo (all crew hole cards, no board): multiplier by hand class. */
+export const COMBO = [1, 1.2, 1.5, 2, 3, 3, 4, 6, 6];
 const B = 15;
 
 function straight(cs: Card[]): Card[] | null {

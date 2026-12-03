@@ -8,16 +8,18 @@ Rules, measurements and decisions live in docs/DESIGN.md, not here.
 
 | # | Task | Done when |
 |---|---|---|
-| 1 | **Tutorial**: a guided practice round that teaches by doing: track, mark, distract, swap, catch, watch, showdown | a new player finishes it alone; test:ui plays it through |
-| 2 | **Flaky: itch called** in `test:ui all` (passed 2/2 in `cheat` alone) | 5 full runs with no miss |
-| 3 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
-| 4 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
-| 5 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
-| 6 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
-| 7 | **Hands private or shared?** engine/game.ts:529 sends every hand to every seat (bots and test/net.mjs use them) | decision made, engine and tests match it (needs you) |
-| 8 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
+| 1 | **Hold'em client**: per-player showdown count, combo stamp, choose the card to give, teammates' hands shown | test:ui covers it |
+| 2 | **Pass a card to a teammate** (Hold'em) | bots use it; balance measured |
+| 3 | **Hold'em boss tuning**: Whisper, Juggler, Collector are no harder than a plain level under Hold'em | `LF_RULES=holdem node test/bossclear.mjs 40`: every boss below plain |
+| 4 | **Tutorial** (engine done; server, client, test:ui left; redo for Hold'em): a guided practice round that teaches by doing: track, mark, distract, swap, catch, watch, showdown | a new player finishes it alone; test:ui plays it through |
+| 5 | **Flaky: itch called** in `test:ui all` (passed 2/2 in `cheat` alone) | 5 full runs with no miss |
+| 6 | **Reload keeps ?test**: the client rewrites the URL to ?room=X and drops ?test | reload keeps the test hook |
+| 7 | **4-player multi test**: `node test/multi.mjs 4`, and rerun 0 ms with the 5000 ms window | both pass |
+| 8 | **More content** (C1): characters with a signature skill, card effects, boss art and voices, power-up fusions, rarer shop tiers | each piece balanced by the probes |
+| 9 | **Rapier chips** (B4): real physics for stakes and wins | 300 chips at 60 fps, rules untouched |
+| 10 | **Human playtest**: a few rounds with people, notes on tells, catch timing, difficulty, confusion | notes written, fixes queued (needs you) |
 
-Rapier (6) needs a new npm package: ask first.
+Rapier (9) needs a new npm package: ask first.
 
 Blocked: the :8090 server (started by another session) runs the old engine; restart it, or use :8092 (`light-fingers-test`). Needs you or that session.
 
@@ -39,4 +41,5 @@ Blocked: the :8090 server (started by another session) runs the old engine; rest
 - Visual limits are GPU and art tooling, not CPU. So Three.js + GSAP (both free) for looks; WebAssembly only where it does help: Rapier physics.
 - Suit roles were dropped for swaps: one swap per street and the cost of giving a card limit the crew instead.
 - Poker compare decides the round, not card totals: stealing high cards is no longer always right, and the board helps both sides.
+- Hands are shared inside the crew (needed to plan the Hold'em crew combo); his cards and secrets stay hidden.
 - Keep the 3D scene (a flat 2D option was compared side by side in public/compare.html and not picked).

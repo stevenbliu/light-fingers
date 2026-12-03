@@ -2,6 +2,8 @@
 
 One line per finished item, newest first. Details are in docs/DESIGN.md and the code.
 
+- 2026-12-03 · Hold'em scoring in the engine and bots (behind a switch): own 2 + board vs his 2 + board, crew combo, give-card swaps; tuned to 27% (3 bots) / 35% (4 bots) runs
+- 2026-12-03 · Headless tests on the GPU: full UI suite 5.4 min
 - 2026-12-02 · B7 minigames on a felt tray in the 3D scene (`test:ui -- minigame`)
 - 2026-12-02 · B2 real palm: hand flattens, card slides into the cuff, a low card dropped in its place (`test:ui -- palm`)
 - 2026-12-02 · D2 vice scenes replay when they take effect, seen by every page (`test:ui -- vices`)

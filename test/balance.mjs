@@ -1,5 +1,7 @@
 // Balance probe (bots, no browser): node test/balance.mjs n 60 3,4 | boss 40 | pow 40 <ids>. Modes: per crew size, per boss round (forced on levels 2,4,6), per power (given to everyone from the start). For boss levels use test/bossclear.mjs.
-import { Game } from '../server/gen/game.mjs';
+import { Game, setRules, tune } from '../server/gen/game.mjs';
+if (process.env.LF_RULES) setRules(process.env.LF_RULES); // crew (old) or holdem
+if (process.env.LF_TUNE) tune(...process.env.LF_TUNE.split(',').map(Number)); // Hold'em: target scale, rig share
 import { Bot } from '../server/gen/bot.mjs';
 const mode = process.argv[2], N = +process.argv[3] || 30;
 function run(seed, n, setup) {

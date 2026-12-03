@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "start": "node server/server.mjs",
     "sim": "node test/sim.mjs",
-    "test": "node test/sim.mjs && node test/net.mjs",
+    "test": "node test/sim.mjs && node test/holdem.mjs && node test/tutorial.mjs && node test/net.mjs",
     "test:ui": "node test/ui.mjs",
     "test:cf": "node cloudflare/test.mjs",
     "deploy": "wrangler deploy -c cloudflare/wrangler.jsonc",

@@ -98,6 +98,20 @@ A solo practice round from the title screen (Practice). You and two quiet bots, 
 10. **done**: Open a table, or Practice again.
 The deal is picked from fixed seeds so that swapping his best card turns a loss into a win. Reaching is blocked until step 5, so you cannot be caught early. Words are one short line per step with a picture; a pointer marks the spot.
 
+## Hold'em rules (new scoring, behind `rules: 'holdem'`, being measured)
+Why: "play one card, keep a spare" is not poker and confused players; in Hold'em both hole cards count.
+- **Each player is a Hold'em hand**: your 2 cards + the 5 board cards, best five, against his 2 + the board. He holds 2 cards whatever the crew size; his row is those 2 hidden among decoys.
+- **Round**: every player who beats him scores that hand's points (chips + ranks, times the hand mult). Nobody beats him: the round is lost. Ties go to him.
+- **Crew combo**: all the crew's hole cards together, without the board, make one more hand (best five). It multiplies the winners' points: pair 1.2, two pair 1.5, three 2, straight or flush 3, full house 4, four or straight flush 6. Only boosts a win. Numbers to be tuned by bots; may scale with crew size (4 cards with 2 players, 8 with 4).
+- **Swap**: hold one of his cards; you give him the card you chose to give (tap it; default your lower one). One steal helps you, weakens him for everyone, and may make or break the crew combo.
+- **Hands are shared** inside the crew (everyone sees teammates' cards) so the combo can be planned. His cards and secrets stay hidden.
+- **His cheats**: cuff and board as before. Muck swaps one card in a player's hand, aimed at the hand closest to beating him. The palm is a pure swap: the good card goes up his sleeve and no longer counts (2 against 2).
+- **Deal rigging**: no player beats him at the deal; a few single swaps make at least one player beat him (as many as before by tier).
+- **Later**: pass a card to a teammate (costs a swap, no heat).
+- **Measured (bots, 2026-12-03)**: as first built, 3 bots won 75% of runs (old rules 25%): any of three hands can get past him, and winners' points add up. Rounds stay won about 70-77% per level (old 44-56%); the level targets carry the difficulty instead. Rig share (0.2-1x) barely moved round wins, so it stays 1.
+  Targets x2.2 (x2.64 with 4 players): 3 bots 27%, 4 bots 35% of runs. Boss levels cleared 61-78% vs 75% plain: Whisper and Juggler only match a plain level and Collector is easier, so they need Hold'em tuning.
+  Switch: `setRules('holdem')` in the engine, `LF_RULES=holdem` for sim, balance and bossclear, `LF_TUNE=t,rig` to sweep. The default stays the old rules until the client shows Hold'em.
+
 ## Settings and performance
 A settings button (top right) holds Picture (Auto, High, Medium, Low), Motion (System, Calm, Full) and Suits (2 or 4 colours), saved per browser.
 Quality levels: 0 full, 1 no bloom, 2 no shadows, 3 also 60% resolution; Auto starts at 0 and steps down when frames run slow.

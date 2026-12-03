@@ -2,7 +2,7 @@
 // distracts for others, stands watch and calls out his cheats.
 import type { Action, Card, View } from './types.ts';
 import { trick } from './content.ts';
-import { poker } from './score.ts';
+import { COMBO, poker } from './score.ts';
 import { vice } from './vices.ts';
 import { BOARD, power, POWER_MAX, SLEEVE } from './powers.ts';
 const LIKE = ['lift', 'eagle', 'snitch', 'pick', 'hog', 'draw', 'strong', 'polish', 'suit', 'soft', 'lookout', 'closer', 'jinx', 'gild', 'echo', 'quick', 'easy', 'show', 'coach', 'swap', 'bag', 'encore', 'duet', 'relay', 'recycle', 'keen', 'sharp', 'clean', 'loud', 'lungs'];
@@ -11,7 +11,7 @@ const LIKE = ['lift', 'eagle', 'snitch', 'pick', 'hog', 'draw', 'strong', 'polis
 interface Mem { c: Card | null; his: boolean; bad: boolean; sure: boolean; suit: number }
 export class Bot {
   private mem: Mem[] = []; private seen = 0; private last = ''; private wait = 0; private rnd: number; private mgWait = 0; private mgAt = ''; private mgT = 0; private tried = new Set<number>(); private palmed = false; private heard = 0;
-  private tellN = 0; private callAt = -1; private stage = -1;
+  private tellN = 0; private callAt = -1; private stage = -1; private giveFor: number[] = [];
   constructor(public seat: number, public skill = 0.85, seed = 1, public cover = true, public talk = true) { this.rnd = (seed * 2654435761 + seat * 97 + 13) >>> 0; }
   private r() { this.rnd = (Math.imul(this.rnd, 1664525) + 1013904223) >>> 0; return this.rnd / 4294967296; }
   /** Called every tick; `humans` = seats with people. */
@@ -75,10 +75,21 @@ export class Bot {
     const his = row.flatMap((c, i) => c && this.mem[i]?.his ? [c] : []);
     return (poker([...crew, ...b]).str - poker([...his, ...b]).str) / 15 ** 5;
   }
+  /** Hold'em: best crew player minus him, plus a little for the crew combo, if my hand were `hand` and his row `row`. */
+  private edgeH(v: View, hand: Card[], row: (Card | null)[]) {
+    const b = this.board(v), hands = v.seats.map((s, i) => i === this.seat ? hand : s.hand), his = row.flatMap((c, i) => c && this.mem[i]?.his ? [c] : []);
+    const top = Math.max(...hands.map(h => poker([...h, ...b]).str)), combo = COMBO[poker(hands.flat()).cls];
+    return (top - poker([...his, ...b]).str) / 15 ** 5 + (combo - 1) * 0.25;
+  }
   private bestPlay(v: View) { const me = v.seats[this.seat]; let k = me.play, e = -1e9; me.hand.forEach((c, i) => { const x = this.edge(v, c, this.mem.map(m => m.c)); if (x > e + 0.001) { e = x; k = i; } }); return k; }
   /** How much a swap into spot i helps, and the card I would play after it. */
   private gain(v: View, i: number) {
     const me = v.seats[this.seat], m = this.mem[i], c = m.c; if (!c || !m.his) return 0;
+    if (v.rules === 'holdem') { // try giving each of my cards
+      const row = this.mem.map(x => x.c), now = this.edgeH(v, me.hand, row); let best = -1e9, k = 0;
+      me.hand.forEach((gave, j) => { const x = this.edgeH(v, me.hand.map((y, q) => q === j ? c : y), row.map((y, q) => q === i ? gave : y)); if (x > best) { best = x; k = j; } });
+      this.giveFor[i] = k; return (best - now) * (m.sure ? 1 : 0.45) - (c.r >= 12 ? 0.05 * v.heat / 10 : 0) - (c.fx === 'curse' ? 0.6 : 0);
+    }
     const row = this.mem.map(x => x.c), now = this.edge(v, me.hand[me.play], row);
     const spare = me.hand.findIndex((_, j) => j !== me.play), gave = me.hand[spare]; if (!gave) return 0;
     const after = row.map((x, j) => j === i ? gave : x), hand = me.hand.map((x, j) => j === spare ? c : x);
@@ -92,7 +103,7 @@ export class Bot {
     const others = v.pings.filter(p => p.seat !== this.seat), mine = v.pings.filter(p => p.seat === this.seat), avoid = (i: number) => this.mem[i].bad || this.talk && others.some(p => p.slot === i && p.mark === 2);
     for (const e of v.ev) if (e.n > this.heard) { this.heard = e.n; const m = this.mem[e.slot!]; if (e.t === 'squawk' && m) { if (e.v! < 0) { if (!m.sure || this.r() < 0.5) m.bad = true; } else if (m.c?.s === e.v) m.sure = true; else if (!m.sure && m.c) this.mem[e.slot!] = { ...m, c: null, sure: false, suit: e.v! }; } if (e.t === 'swap' && m) { m.c = null; m.sure = false; } }
     // 1. play my best card for what is on the board
-    const bp = this.bestPlay(v); if (bp !== me.play && this.r() < 0.5) return { t: 'play', i: bp };
+    const bp = v.rules === 'holdem' ? me.play : this.bestPlay(v); if (bp !== me.play && this.r() < 0.5) return { t: 'play', i: bp };
     // 2. say what only I know
     if (this.talk && mine.length < 4) {
       const warn = this.mem.findIndex((m, i) => m.bad && m.his && !mine.some(p => p.slot === i)); if (warn >= 0) { this.wait = 10; return { t: 'ping', slot: warn, mark: 2 }; }
@@ -115,7 +126,7 @@ export class Bot {
     const able = !me.cuffed && me.lifts > 0 && cand && cand.w > 0.3;
     for (let i = 0; i < v.tricks.length; i++) { const k = trick(v.tricks[i].id).kind; if (me.vice !== 'steak' && (k === 'cool' && v.heat >= 4 || able && (k === 'quick' && !me.quick || k === 'decoy' && !me.shield || k === 'ghost' && !me.ghost))) return { t: 'trick', i }; }
     if (me.powers.includes('pick') && me.off !== 'pick' && !v.spent.includes('pick') && !me.cuffed && v.gaze.kind === 'away' && v.away > 900 && this.palmed) { this.wait = 4; return { t: 'reach', slot: SLEEVE }; }
-    if (able && (v.gaze.kind === 'away' && v.away > 500 || v.gaze.kind === 'lure' && this.r() > this.skill || !this.cover && this.r() < 0.1)) { if (me.watch) return { t: 'watch' }; this.wait = 4; this.tried.add(cand.i); return { t: 'reach', slot: cand.i }; }
+    if (able && (v.gaze.kind === 'away' && v.away > 500 || v.gaze.kind === 'lure' && this.r() > this.skill || !this.cover && this.r() < 0.1)) { if (me.watch) return { t: 'watch' }; this.wait = 4; this.tried.add(cand.i); return v.rules === 'holdem' ? { t: 'reach', slot: cand.i, give: this.giveFor[cand.i] ?? 0 } : { t: 'reach', slot: cand.i }; }
     // a bold board swap when nothing in his row helps and it is late
     if (!able && !me.cuffed && me.lifts > 0 && v.stage === 2 && v.gaze.kind === 'away' && v.away > 1500 && this.r() < 0.05) { const b = this.boardSwap(v); if (b >= 0) { this.wait = 4; return { t: 'reach', slot: BOARD + b }; } }
     // 5. stand watch when someone should and I have least to do
@@ -131,6 +142,7 @@ export class Bot {
     return null;
   }
   private boardSwap(v: View) {
+    if (v.rules === 'holdem') return -1;
     const me = v.seats[this.seat], spare = me.hand.findIndex((_, j) => j !== me.play), gave = me.hand[spare]; if (!gave) return -1;
     const row = this.mem.map(m => m.c), now = this.edge(v, me.hand[me.play], row); let best = -1, w = 0.8;
     v.board.forEach((c, i) => { if (!c) return; const saved = v.board[i]; v.board[i] = gave; const x = Math.max(...me.hand.map((h, j) => this.edge(v, j === spare ? c : h, row))) - now; v.board[i] = saved; if (x > w) { w = x; best = i; } });

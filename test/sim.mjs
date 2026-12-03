@@ -1,6 +1,7 @@
 // Headless bot runs (balance, stuck detection, determinism), scoring checks, hidden-info checks and a chaos fuzz.
 import assert from 'node:assert';
-import { Game, DT, VICES, TARGETS, TSCALE, score, poker } from '../server/gen/game.mjs';
+import { Game, DT, VICES, TARGETS, TSCALE, score, poker, setRules } from '../server/gen/game.mjs';
+if (process.env.LF_RULES) setRules(process.env.LF_RULES); // crew (old) or holdem
 import { Bot } from '../server/gen/bot.mjs';
 const N = +(process.argv[2] ?? 200);
 // scoring

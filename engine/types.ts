@@ -13,7 +13,7 @@ export type Action =
   | { t: 'stake'; i: number }
   | { t: 'ready' }
   | { t: 'ping'; slot: number; mark: number } // 0 clear, 1 take, 2 avoid, 3..6 suit 0..3
-  | { t: 'reach'; slot: number }            // his row, or BOARD + i for a board card
+  | { t: 'reach'; slot: number; give?: number } // his row, or BOARD + i for a board card; give: Hold'em, which of your cards he gets
   | { t: 'play'; i: number }                  // which of your cards goes into the crew hand
   | { t: 'watch' }                            // toggle: stand watching his hands
   | { t: 'catch' }                            // call out a cheat
@@ -38,7 +38,7 @@ export interface Tell { n: number; kind: 'cuff' | 'board' | 'muck' | 'itch'; at:
 export interface MgStep { p: number; q: number; w: number; limit: number }
 export interface MgView { id: number; trick: string; kind: MgKind; i: number; n: number; hits: number; steps: MgStep[] }
 export interface SeatView {
-  hand: Card[]; play: number; watch: boolean; stolen: Card[]; suits: number[]; lifts: number; suspicion: number; cuffed: number; ready: boolean; vote: number;
+  hand: Card[]; play: number; give: number; watch: boolean; stolen: Card[]; suits: number[]; lifts: number; suspicion: number; cuffed: number; ready: boolean; vote: number;
   reach: { slot: number; p: number; exposed: number } | null;
   mg: { trick: string; kind: MgKind; i: number; n: number; hits: number } | null;
   tricks: number; pull: string | null; opened: boolean; shield: boolean; quick: boolean; ghost: boolean; powers: string[]; off: string | null; vice: string | null; buzz: number; used: boolean; // used: puffed, squawked or peeled
@@ -59,6 +59,9 @@ export interface View {
   mg: MgView | null; peek: { slot: number; card: Card } | null;
   menu: string[]; smoke: number; // smoke: ms left, hides every mark
   ev: Ev[];
+  rules: 'crew' | 'holdem';
+  /** Hold'em: each player's hand (live: with the board so far) and the crew combo. */
+  hands?: Score[]; combo?: { hand: string; mult: number; used: number[] };
   /** Practice round only: the step, whether it waits for Next, and the spot to point at (a slot; -2 = your hand). */
   tut?: { id: TutStep; n: number; of: number; wait: boolean; ok: boolean | null; at: number };
 }

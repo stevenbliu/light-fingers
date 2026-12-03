@@ -1,6 +1,7 @@
 // node test/bossclear.mjs 40: real boss-level clears (score at the target when the level ends), against the same levels without a boss.
 // Of the boss levels (1, 3, 5) played, how many end with the score at the target. 'none' = same levels, no boss.
-import { Game } from '../server/gen/game.mjs';
+import { Game, setRules } from '../server/gen/game.mjs';
+if (process.env.LF_RULES) setRules(process.env.LF_RULES); // crew (old) or holdem
 import { Bot } from '../server/gen/bot.mjs';
 const N = +process.argv[2] || 40, ids = (process.argv[3] ?? 'none,veil,auditor,hawk,metronome,magpie,whisper,juggler,collector,bouncer,shark').split(',');
 for (const b of ids) {

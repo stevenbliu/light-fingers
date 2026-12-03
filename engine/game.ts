@@ -1,7 +1,8 @@
 // Authoritative rules. Deterministic: seed + actions in, per-seat views out. No clock, no I/O.
 import type { Action, Card, Ev, Fx, Gaze, MgKind, MgStep, Phase, Score, SwapView, Tell, View } from './types.ts';
 import { ODDS, PITY, TRICKS, trick } from './content.ts';
-import { poker, score } from './score.ts';
+import { COMBO, poker, score } from './score.ts';
+export { COMBO };
 import { BOARD, BOSSES, POWERS, POWER_MAX, SLEEVE, power } from './powers.ts';
 export { SAYS } from './content.ts';
 export { score, poker } from './score.ts';
@@ -19,6 +20,13 @@ const REACH = [1300, 1350, 1400, 1450, 1500, 1550, 1600, 1650];
 const CHEATS = [1, 1, 2, 2, 3, 3, 4, 4], ITCHES = [0, 0, 1, 1, 2, 2, 3, 3];
 const GRACE = 500; // visible ms before he is sure: covers reaction time and lag
 const SIDE = 0.6;  // looking at another seat, he still half-sees a hand on the table
+/** Rules: 'crew' = one played card per player into one crew hand (old); 'holdem' = each player's 2 cards + board vs his 2 + board, crew combo multiplier. */
+export type Rules = 'crew' | 'holdem';
+export let RULES: Rules = 'crew';
+export function setRules(r: Rules) { RULES = r; }
+/** Hold'em tuning, set by bots: target scale for its bigger points, and how much of the 'good swaps' share the deal rig allows. */
+export let HOLDEM_T = 2.2, HOLDEM_RIG = 1; export const HOLDEM_T4 = 1.2; // 4 players: four hands and an 8-card combo
+export function tune(t: number, rig: number) { HOLDEM_T = t; HOLDEM_RIG = rig; }
 export const STREET_MS = [16000, 12000, 12000];
 const COUGH_CD = 5000, HAND_MAX = 5, AWAY_MAX = 4500, MARKS = 4, CRY_CD = 2500;
 
@@ -31,7 +39,7 @@ interface Mg { id: number; trick: string; kind: MgKind; i: number; hits: number;
 interface Cheat { street: number; at: number; kind: Tell['kind'] }
 interface Seat {
   hand: Card[]; play: number; watch: boolean; suits: number[]; lifts: number; extra: number; suspicion: number; cuffed: number; ready: boolean; vote: number;
-  powers: string[]; offers: string[]; rerolls: number; spent: Set<string>; played: number; cry: number;
+  give: number; powers: string[]; offers: string[]; rerolls: number; spent: Set<string>; played: number; cry: number;
   reach: { slot: number; ms: number; need: number; seen: number } | null; mg: Mg | null;
   vice: string | null; buzz: number; used: boolean; stare: number; tricks: string[]; pull: string | null; opened: boolean; cough: number;
   quick: boolean; shield: boolean; ghost: boolean; peek: { slot: number; card: Card } | null; pings: { slot: number; mark: number; at: number }[];
@@ -39,6 +47,7 @@ interface Seat {
 import { BAR_MS, BUZZ_MAX, HAMMERED, MENU, TIPSY, VICES, vice } from './vices.ts';
 export { VICES };
 export class Game {
+  rules: Rules = RULES; get holdem() { return this.rules === 'holdem'; }
   phase: Phase = 'stake'; left = 0; total = 0; level = 0; rnd = 0; score = 0; chips = 0; bet = 0; points = 0; earned = 0; heat = 0; marker = false; bosses: (string | null)[] = []; locked = -1; private juggle = 0; private dealt = 0; pity = 0; tick = 0;
   seats: Seat[] = []; slots: Card[] = []; his: boolean[] = []; board: Card[] = []; shown = 0; street = 0; sleeve: Card[] = []; deck: Card[] = []; covered: Record<number, number> = {};
   moves: Move[] = []; move: { m: Move; left: number; n: number; s?: SwapView['kind']; r?: number; su?: number } | null = null; swapN = 0;
@@ -50,7 +59,7 @@ export class Game {
   private r: () => number; private rot = 0; private nextMs = 1000; private wait = 0; private mgN = 0; private palmId = -1;
   constructor(seed: number, n: number) {
     this.r = rng(seed);
-    for (let i = 0; i < n; i++) this.seats.push({ hand: [], play: 0, watch: false, suits: [], lifts: 0, extra: 0, suspicion: 0, cuffed: 0, ready: false, vote: -1, powers: [], offers: [], rerolls: 0, spent: new Set(), played: 0, cry: 0, reach: null, mg: null, vice: null, buzz: 0, used: false, stare: 0, tricks: [], pull: null, opened: false, cough: 0, quick: false, shield: false, ghost: false, peek: null, pings: [] });
+    for (let i = 0; i < n; i++) this.seats.push({ hand: [], play: 0, give: -1, watch: false, suits: [], lifts: 0, extra: 0, suspicion: 0, cuffed: 0, ready: false, vote: -1, powers: [], offers: [], rerolls: 0, spent: new Set(), played: 0, cry: 0, reach: null, mg: null, vice: null, buzz: 0, used: false, stare: 0, tricks: [], pull: null, opened: false, cough: 0, quick: false, shield: false, ghost: false, peek: null, pings: [] });
     this.rot = this.int(0, 11);
     for (const s of this.seats) { const a = this.int(0, 3); s.tricks.push(TRICKS[a].id, TRICKS[(a + this.int(1, 3)) % 4].id); }
     const bs = this.mix(BOSSES.map(b => b.id)); this.bosses = [null, bs[0], null, bs[1], null, bs[2]];
@@ -59,8 +68,8 @@ export class Game {
   get tier() { return Math.min(7, TIER[this.level] + (this.rnd === 2 && this.level > 0 ? 1 : 0)); }
   get boss() { return this.bosses[this.level]; }
   perStreet() { return this.seats.length <= 2 ? 2 : 1; }
-  get hole() { return Math.max(2, Math.min(4, this.seats.length)); }
-  target() { return Math.round(TARGETS[this.level] * TSCALE[Math.min(4, this.seats.length)] * (this.boss ? BOSS_T[this.boss] ?? 1.1 : 1) / 5) * 5; }
+  get hole() { return this.holdem ? 2 : Math.max(2, Math.min(4, this.seats.length)); }
+  target() { return Math.round((this.holdem ? HOLDEM_T * (this.seats.length >= 4 ? HOLDEM_T4 : 1) : 1) * TARGETS[this.level] * TSCALE[Math.min(4, this.seats.length)] * (this.boss ? BOSS_T[this.boss] ?? 1.1 : 1) / 5) * 5; }
   off(i: number) { return this.boss === 'auditor' ? this.seats[i].powers.at(-1) ?? null : null; }
   has(i: number, id: string) { return this.seats[i].powers.includes(id) && this.off(i) !== id; }
   on(i: number, id: string) { return this.seats[i].vice === id; }
@@ -75,14 +84,27 @@ export class Game {
 
   // ---- hands ----
   /** The card a seat gives away in a swap: the lowest one it is not playing. */
-  spare(i: number) { const s = this.seats[i]; let k = -1; s.hand.forEach((c, j) => { if (j !== s.play && (k < 0 || c.r + (c.up ?? 0) < s.hand[k].r + (s.hand[k].up ?? 0))) k = j; }); return k; }
-  houseCards() { return [...this.slots.filter((_, i) => this.his[i]), ...this.sleeve]; }
-  crewCards() { return this.seats.flatMap(s => s.hand[s.play] ? [s.hand[s.play]] : []); }
+  spare(i: number) { const s = this.seats[i]; if (this.holdem && s.give >= 0 && s.hand[s.give]) return s.give; let k = -1; s.hand.forEach((c, j) => { if ((this.holdem || j !== s.play) && (k < 0 || c.r + (c.up ?? 0) < s.hand[k].r + (s.hand[k].up ?? 0))) k = j; }); return k; }
+  houseCards() { return [...this.slots.filter((_, i) => this.his[i]), ...(this.holdem ? [] : this.sleeve)]; } // Hold'em: the palmed card no longer counts
+  crewCards() { return this.holdem ? this.seats.flatMap(s => s.hand) : this.seats.flatMap(s => s.hand[s.play] ? [s.hand[s.play]] : []); }
+  /** Hold'em: one player's hand (their cards + board). */
+  seatScore(i: number, board = this.board) { const own = this.seats[i].hand; return score([...own, ...board], true, own, 1.3 ** this.team('closer'), this.boss === 'auditor' ? 0.8 : 1); }
+  /** Hold'em: the crew combo from every hole card, no board. */
+  combo() { const p = poker(this.crewCards()); return { hand: p.hand, cls: p.cls, mult: COMBO[p.cls], used: p.used.map(c => c.id) }; }
+  /** Strongest crew hand (old: the crew hand; Hold'em: the best player). */
+  crewStr(board = this.board) { return this.holdem ? Math.max(...this.seats.map(s => poker([...s.hand, ...board]).str)) : poker([...this.crewCards(), ...board]).str; }
   houseScore(board = this.board) { const own = this.houseCards(); return score([...own, ...board], false, own); }
-  crewScore(board = this.board) { const own = this.crewCards(); return score([...own, ...board], true, own, 1.3 ** this.team('closer'), this.boss === 'auditor' ? 0.8 : 1); }
+  crewScore(board = this.board, judge = true): Score {
+    if (this.holdem) { // winners' points summed, times the combo; shown hand = the best player. judge = false: everyone counts (live, never compares with his hidden hand)
+      const h = judge ? poker([...this.houseCards(), ...board]).str : -1, ss = this.seats.map((_, i) => this.seatScore(i, board)), top = ss.reduce((a, b) => b.str > a.str ? b : a), m = this.combo().mult;
+      const won = ss.filter(x => x.str > h || x.str === h && this.team('jinx') > 0), tot = won.reduce((a, x) => a + x.total, 0);
+      return { ...top, mult: Math.round(top.mult * m * 100) / 100, total: Math.round(tot * m) };
+    }
+    const own = this.crewCards(); return score([...own, ...board], true, own, 1.3 ** this.team('closer'), this.boss === 'auditor' ? 0.8 : 1); }
   /** Best the crew could do if everyone played their best card: used to rig the deal. */
   private best(hands: Card[][], house: Card[], board: Card[]) {
-    const h = poker([...house, ...board]).str; let c = 0; const pick = (i: number, got: Card[]) => { if (i === hands.length) { c = Math.max(c, poker([...got, ...board]).str); return; } for (const x of hands[i]) pick(i + 1, [...got, x]); }; pick(0, []); return c - h;
+    const h = poker([...house, ...board]).str;
+    if (this.holdem) return Math.max(...hands.map(x => poker([...x, ...board]).str)) - h; let c = 0; const pick = (i: number, got: Card[]) => { if (i === hands.length) { c = Math.max(c, poker([...got, ...board]).str); return; } for (const x of hands[i]) pick(i + 1, [...got, x]); }; pick(0, []); return c - h;
   }
 
   // ---- dealing ----
@@ -96,7 +118,7 @@ export class Game {
       const d = this.newDeck(), board = d.splice(0, 5), house = d.splice(0, H), decoys = d.splice(0, D), crew = d.splice(0, per * k), hands = Array.from({ length: k }, (_, i) => crew.slice(i * per, i * per + per));
       const gap = this.best(hands, house, board); if (gap >= 0) continue;
       let wins = 0; for (let i = 0; i < k; i++) for (let j = 0; j < per; j++) for (let q = 0; q < H; q++) { const hs = hands.map(x => [...x]), hh = [...house]; [hs[i][j], hh[q]] = [hh[q], hs[i][j]]; if (this.best(hs, hh, board) > 0) wins++; }
-      const opts = k * per * H, frac = r < 2 ? [0.15, 1] : r < 4 ? [0.05, 0.2] : r < 6 ? [0.03, 0.1] : [0, 0.05], want = [Math.round(frac[0] * opts), Math.max(Math.round(frac[0] * opts), Math.round(frac[1] * opts))], e = wins < want[0] ? want[0] - wins : wins > want[1] ? wins - want[1] : 0;
+      const opts = k * per * H, frac = (r < 2 ? [0.15, 1] : r < 4 ? [0.05, 0.2] : r < 6 ? [0.03, 0.1] : [0, 0.05]).map(x => this.holdem ? x * HOLDEM_RIG : x), want = [Math.round(frac[0] * opts), Math.max(Math.round(frac[0] * opts), Math.round(frac[1] * opts))], e = wins < want[0] ? want[0] - wins : wins > want[1] ? wins - want[1] : 0;
       if (e < err) { err = e; best = { house, decoys, crew, board, deck: d }; } if (!e) break;
     }
     if (!best) { const d = this.newDeck(); best = { board: d.splice(0, 5), house: d.splice(0, H), decoys: d.splice(0, D), crew: d.splice(0, per * k), deck: d }; }
@@ -178,7 +200,7 @@ export class Game {
       case 'ready': if (!['intro', 'shop', 'stake', 'bar', 'live', 'showdown', 'capsule'].includes(this.phase) || s.reach || s.mg) return false;
         if (this.phase === 'capsule' && !s.opened) this.open(seat);
         s.ready = this.phase === 'live' ? !s.ready : true; return true;
-      case 'play': if (!['reveal', 'shuffle', 'live'].includes(this.phase) || !ok(a.i, 0, s.hand.length - 1) || s.reach) return false; s.play = a.i; return true;
+      case 'play': if (this.holdem) return false; if (!['reveal', 'shuffle', 'live'].includes(this.phase) || !ok(a.i, 0, s.hand.length - 1) || s.reach) return false; s.play = a.i; return true;
       case 'watch': if (this.phase !== 'live' || s.mg || s.reach) return false; s.watch = !s.watch; s.ready = false; this.emit('watch', seat, { ok: s.watch }); return true;
       case 'catch': return this.callOut(seat);
       case 'ping': if (this.phase !== 'live' || !ok(a.slot, 0, this.slots.length - 1) || !ok(a.mark, 0, 6) || this.smoke.length) return false;
@@ -193,6 +215,7 @@ export class Game {
           const board = ok(a.slot, BOARD, BOARD + this.shown - 1); if (s.lifts < 1 || !board && !ok(a.slot, 0, this.slots.length - 1) || !board && this.busy(a.slot) || this.seats.some(o => o.reach?.slot === a.slot)) return false;
           s.reach = { slot: a.slot, ms: 0, need: Math.round(REACH[this.tier] * (board ? 1.3 : 1) * speed), seen: 0 };
         }
+        if (this.holdem) s.give = ok(a.give, 0, s.hand.length - 1) ? a.give! : -1;
         s.ready = false; s.watch = false; this.emit('reach', seat, { slot: a.slot }); return true;
       }
       case 'release': if (!s.reach) return false; s.reach = null; return true;
@@ -439,10 +462,11 @@ export class Game {
       let bv = -1; this.slots.forEach((x, i) => { if (!this.his[i]) return; const j = better(y => poker([...house.filter(z => z !== x), y, ...full]).str); const v = poker([...house.filter(z => z !== x), this.deck[j], ...full]).str; if (v > bv) { bv = v; at = i; card = this.deck[j]; } });
     } else if (c.kind === 'board') {
       if (this.shown >= 5) c.kind = 'cuff';
-      else { at = this.int(this.shown, 4); const j = better(y => poker([...house, ...full.map((z, i) => i === at ? y : z)]).str - poker([...this.crewCards(), ...full.map((z, i) => i === at ? y : z)]).str * 0.5); card = this.deck[j]; }
+      else { at = this.int(this.shown, 4); const j = better(y => poker([...house, ...full.map((z, i) => i === at ? y : z)]).str - this.crewStr(full.map((z, i) => i === at ? y : z)) * 0.5); card = this.deck[j]; }
       if (c.kind === 'cuff') return this.cheats.unshift(c);
     } else if (c.kind === 'muck') {
-      at = this.seats.reduce((b, s, i) => (s.hand[s.play]?.r ?? 0) > (this.seats[b].hand[this.seats[b].play]?.r ?? 0) ? i : b, 0);
+      at = this.holdem ? this.seats.reduce((b, s, i) => poker([...s.hand, ...full]).str > poker([...this.seats[b].hand, ...full]).str ? i : b, 0) // the player closest to beating him
+        : this.seats.reduce((b, s, i) => (s.hand[s.play]?.r ?? 0) > (this.seats[b].hand[this.seats[b].play]?.r ?? 0) ? i : b, 0);
       const j = this.deck.reduce((b, x, i) => x.r < this.deck[b].r ? i : b, 0); card = this.deck[j];
     }
     if (card) this.deck.splice(this.deck.indexOf(card), 1);
@@ -452,7 +476,7 @@ export class Game {
     const t = this.tell!; this.tell = null; if (!t.real || !t.card) return;
     if (t.kind === 'cuff' && t.at >= 0) { this.deck.push(this.slots[t.at]); this.slots[t.at] = t.card; }
     if (t.kind === 'board') { this.deck.push(this.board[t.at]); this.board[t.at] = t.card; }
-    if (t.kind === 'muck') { const s = this.seats[t.at], c = s.hand[s.play]; if (c) { this.deck.push(c); s.hand[s.play] = t.card; } }
+    if (t.kind === 'muck') { const s = this.seats[t.at], k = this.holdem ? s.hand.reduce((b, x, j) => x.r > s.hand[b].r ? j : b, 0) : s.play, c = s.hand[k]; if (c) { this.deck.push(c); s.hand[k] = t.card; } }
     this.log.cheats++; this.emit('cheat', -1, { s: t.kind, slot: t.at });
   }
   /** Tells the table something true that another seat saw (or the suit of any card), except one time in five. */
@@ -482,7 +506,7 @@ export class Game {
     if (this.move) { const { m } = this.move; this.swapSlots(m.a, m.b); this.move = null; }
     for (const s of this.seats) { s.reach = null; s.mg = null; s.watch = false; if (!s.cuffed) s.suspicion = Math.max(0, s.suspicion - 0.34); }
     this.shown = 5; this.final = { house: this.houseScore(), crew: this.crewScore() };
-    this.won = this.final.crew.str > this.final.house.str || this.final.crew.str === this.final.house.str && this.team('jinx') > 0; this.log.rounds++;
+    this.won = this.holdem ? this.final.crew.total > 0 || this.seats.some(s => poker([...s.hand, ...this.board]).str > this.final!.house.str) : this.final.crew.str > this.final.house.str || this.final.crew.str === this.final.house.str && this.team('jinx') > 0; this.log.rounds++;
     const k = (0.6 + 0.14 * this.seats.length) * 1.25 ** this.team('bag'), gap = Math.floor(this.final.crew.str / 15 ** 5) - Math.floor(this.final.house.str / 15 ** 5);
     if (this.won) { this.log.wins++; this.points = Math.round(this.final.crew.total * BET[this.bet]); this.earned = Math.round((14 + 5 * gap) * k); }
     else { this.points = -Math.round(this.score * BET_LOSS[this.bet]); this.earned = -Math.round(this.chips * BET_CHIPS[this.bet]) + Math.round(5 * k); }
@@ -523,10 +547,11 @@ export class Game {
       slots: inRound ? this.slots.map((c, i) => { const cov = rev && i in this.covered, mine = cov && this.covered[i] === you; return { face: show || (rev && (!cov || mine)) ? c : null, taken: false, covered: cov && !mine, only: mine, ...(rev || show ? { his: this.his[i] } : {}) }; }) : [],
       board: inRound ? this.board.map((c, i) => show || i < this.shown ? c : null) : [], stage: this.street, tell: t && p === 'live' ? { n: t.n, kind: t.kind, at: t.at, ms: t.ms, left: t.left } : null,
       sleeve: show ? this.sleeve : [],
-      house: show ? this.final!.house : null, crew: inRound ? this.crewScore(show ? this.board : seen) : null,
+      house: show ? this.final!.house : null, crew: inRound ? (show ? this.final!.crew : this.crewScore(seen, false)) : null, rules: this.rules,
+      ...(this.holdem && inRound ? { hands: this.seats.map((_, i) => this.seatScore(i, show ? this.board : seen)), combo: (({ hand, mult, used }) => ({ hand, mult, used }))(this.combo()) } : {}),
       won: this.won, swap: this.moveView(you), gaze, away: gaze.kind === 'away' ? this.gLeft : 0,
       seats: this.seats.map((s, i) => ({
-        hand: inRound ? s.hand : [], play: s.play, watch: s.watch, stolen: [], suits: [], lifts: s.lifts, suspicion: s.suspicion, cuffed: s.cuffed, ready: s.ready, vote: s.vote,
+        hand: inRound ? s.hand : [], play: s.play, give: s.give, watch: s.watch, stolen: [], suits: [], lifts: s.lifts, suspicion: s.suspicion, cuffed: s.cuffed, ready: s.ready, vote: s.vote,
         reach: s.reach ? { slot: s.reach.slot, p: s.reach.ms / s.reach.need, exposed: s.reach.seen / this.grace(i) } : null,
         mg: s.mg ? { trick: s.mg.trick, kind: s.mg.kind, i: s.mg.i, n: s.mg.steps.length, hits: s.mg.hits } : null,
         tricks: s.tricks.length, pull: s.pull, opened: s.opened, shield: s.shield, quick: s.quick, ghost: s.ghost, powers: s.powers, off: this.off(i), vice: s.vice, buzz: s.buzz, used: s.used,
